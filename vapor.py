@@ -216,3 +216,58 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 121), chemistry=True, npts=2001
                 photons=np.trapezoid(rate, tf), Ppeak=Ptot.max(), tau=(k * Rf[:, None]).max(),
                 fwhm_uv=fwhm(np.trapezoid(Pl[:, uv], lam[uv], axis=1)),
                 fwhm_red=fwhm(np.trapezoid(Pl[:, red], lam[red], axis=1)), T_colour=Tcol)
+
+
+# --- v0.13: full water equilibrium H2O, OH, H2, O2, H, O (rigid rotor, harmonic oscillator)
+# (theta_rot K, symmetry, theta_vib K, electronic degeneracy, D0 eV to atoms, mass amu)
+_DIATOMS = {"OH": (27.2, 1, 5378.0, 4.0, 4.392, 17.007),
+            "H2": (87.6, 2, 6332.0, 1.0, 4.478, 2.016),
+            "O2": (2.08, 2, 2256.0, 3.0, 5.116, 31.998)}
+
+
+def _q_diatom(name, T):
+    th_r, sig, th_v, g, D0, m = _DIATOMS[name]
+    return (_q_trans(m * AMU, T) * g * T / (sig * th_r) / (-np.expm1(-th_v / T))
+            * np.exp(D0 * qe / (kB * T)))
+
+
+def _e_diatom(name, T):
+    th_r, sig, th_v, g, D0, m = _DIATOMS[name]
+    return kB * T * 2.5 + kB * th_v / np.expm1(th_v / T) - D0 * qe
+
+
+def water_equilibrium(T, nw):
+    """Equilibrium of H2O, OH, H2, O2, H, O for nw original water molecules per m^3 (free
+    volume).  Element potentials: n_s = q_s zH^a zO^b with q_s per m^3 relative to free atoms.
+    Returns densities and the internal energy per original molecule, referred to the H2O
+    ground state (so that undissociated water gives e_w(T))."""
+    T = np.asarray(T, float); nw = np.maximum(np.asarray(nw, float), 1.0)
+    T, nw = np.broadcast_arrays(T, nw)
+    qH = _q_trans(1.008 * AMU, T) * 2; qO = _q_trans(15.999 * AMU, T) * 9
+    rot = np.sqrt(np.pi * T**3 / np.prod(THETA_R)) / 2
+    vib = np.prod(1 / (-np.expm1(-THETA_V / T[..., None])), axis=-1)
+    qW = _q_trans(18.015 * AMU, T) * rot * vib * np.exp(D_ATOM / (kB * T))
+    qOH, qH2, qO2 = (_q_diatom(s, T) for s in ("OH", "H2", "O2"))
+    # unknowns a = ln zH, b = ln zO; work with logs to avoid overflow
+    lq = {k: np.log(v) for k, v in dict(H=qH, O=qO, W=qW, OH=qOH, H2=qH2, O2=qO2).items()}
+    a = np.log(nw) - lq["H"] - 0.5 * (lq["W"] - 2 * lq["H"] - lq["O"])   # rough start
+    b = np.log(nw) - lq["W"] - 2 * a
+    for _ in range(200):
+        n = dict(H=np.exp(lq["H"] + a), O=np.exp(lq["O"] + b), W=np.exp(lq["W"] + 2 * a + b),
+                 OH=np.exp(lq["OH"] + a + b), H2=np.exp(lq["H2"] + 2 * a), O2=np.exp(lq["O2"] + 2 * b))
+        fH = n["H"] + 2 * n["W"] + n["OH"] + 2 * n["H2"] - 2 * nw
+        fO = n["O"] + n["W"] + n["OH"] + 2 * n["O2"] - nw
+        # Jacobian wrt (a, b)
+        Jaa = n["H"] + 4 * n["W"] + n["OH"] + 4 * n["H2"]
+        Jab = 2 * n["W"] + n["OH"]
+        Jbb = n["O"] + n["W"] + n["OH"] + 4 * n["O2"]
+        det = Jaa * Jbb - Jab**2
+        da = (fH * Jbb - fO * Jab) / det; db = (fO * Jaa - fH * Jab) / det
+        da = np.clip(da, -2, 2); db = np.clip(db, -2, 2)
+        a = a - da; b = b - db
+        if np.max(np.abs(da)) + np.max(np.abs(db)) < 1e-10:
+            break
+    eW = e_w(T) - D_ATOM
+    E = (n["H"] * 1.5 * kB * T + n["O"] * 1.5 * kB * T + n["W"] * eW
+         + sum(n[s] * _e_diatom(s, T) for s in ("OH", "H2", "O2"))) / nw + D_ATOM
+    return dict(n=n, E=E)

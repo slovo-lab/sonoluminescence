@@ -1,0 +1,20 @@
+Issue #17, step 2: physical candidates for the "x2 vapour diffusivity" effect (water, 26.5 kHz, inputs from
+water_temperature_cases.py; photons 200-800 nm). Experiment (Barber et al. via HLM 1998 Fig. 1): 4.4e6 / 5.3e5 / 1.2e4.
+
+baseline (d=1)                         2.5 C 1.9e6   20 C 1.09e4   33 C 45        vapour at collapse 20 C: 7.05 %
+x2 diffusivity (knob)                  2.5 C 3.5e6   20 C 4.2e5    33 C 1.8e4     2.8 %
+pressure diffusion (pdiff)             2.5 C 1.8e6   20 C 8.5e3    33 C 41        7.3 %   (wrong sign: inward acceleration dominates)
+thermal diffusion alpha_T = +0.2                     20 C 5.8e3                   7.6 %
+thermal diffusion alpha_T = -0.2                     20 C 1.9e4                   6.5 %
+diffusivity exponent 0.85 (nD ~ T^n)   2.5 C 2.1e6   20 C 1.9e4    33 C 60
+diffusivity exponent 1.0               2.5 C 2.3e6   20 C 3.5e4    33 C 86
+full equilibrium H2O/OH/H2/O2/H/O      energy sink within -10..+20 % of the H2O -> 2H + O model (vapor.water_equilibrium)
+finite-rate dissociation, GRI rate x1  2.5 C 1.9e6   20 C 1.07e4   33 C 45
+                    rate x0.3 / x3                   20 C 1.13e4 / 1.07e4
+                    rate x0.001 (check)              20 C 1.46e5  (approaches chemistry off, as expected)
+expansion ratio matched by P_a         20 C: Rmax/R0 13.5 needs P_a 1.42 atm -> 7.0e4;  33 C: 10.5 needs 1.27 atm -> 98
+grid N = 20 / 40 / 80 / 120 (20 C)     1.28e4 / 1.09e4 / 1.02e4 / 1.00e4  (converged)
+supersaturation of vapour in the interior during collapse: S < 1 everywhere (no bulk condensation)
+
+Model expansion ratios (d=1): 11.0 / 9.9 / 9.6.  Experimental (HLM Fig. 3): Barber 1994 fig. 1: 15.0 / 13.5 / 10.5;
+Phys. Rep. 1997 fig. 47: 14.0 / 9.0 / 7.0 - the two experimental sets differ by up to 50 % at 20 and 33 C.
