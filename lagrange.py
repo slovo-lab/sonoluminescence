@@ -18,6 +18,7 @@ import numpy as np
 from scipy.linalg import solve_banded
 
 import profile as P
+import eos_table as ET
 from profile import kB, B_AR, KAPPA_G, D0_DIFF, N_REF, T_REF, e_w, c_w_vec, grid, P0
 
 FOUR_PI = 4 * np.pi
@@ -46,7 +47,7 @@ def temperature(E, Nar, Nw, Tg):
 class Bubble:
     def __init__(self, res, t0, N=100, stretch=1.0, cq=1.5, cl=0.25, cfl=0.3,
                  d_scale=1.0, k_scale=1.0, d_exp=0.7, mu_w=1.0e-3, sigma_w=0.0725,
-                 rho_l=None, c_l=None):
+                 rho_l=None, c_l=None, wall_q=True, table=False):
         self.res = res
         self.f = res["f"]; self.w = 2 * np.pi * self.f
         self.Pa = res["Pa_atm"] * 101325.0; self.pv = res["pv"]; self.Tw = res["Tw"]
@@ -54,6 +55,8 @@ class Bubble:
         self.rho_l = rho_l if rho_l is not None else P.rho
         self.c_l = c_l if c_l is not None else res.get("c_l", P.cw)
         self.cq, self.cl, self.cfl = cq, cl, cfl
+        self.wall_q = wall_q                      # include artificial viscosity in the wall pressure
+        self.table = table                        # dissociation + ionisation in the dynamical EOS (v0.15)
         self.d_scale, self.k_scale, self.d_exp = d_scale, k_scale, d_exp
         R, U, p, T, x, n = P.unpack(res, np.array([t0]))
         R, U = float(R[0]), float(U[0])
@@ -68,7 +71,7 @@ class Bubble:
         self.Nar = nc * (1 - xc) * V
         self.Nw = nc * xc * V
         self.T = Tc
-        self.E = 1.5 * kB * Tc * self.Nar + self.Nw * e_w(Tc)
+        self.E = 1.5 * kB * Tc * self.Nar + self.Nw * e_w(Tc)        # cold: identical with the table
         self.t = t0
         self.R, self.U = R, U
         self.W = None; self.Udot_prev = 0.0
@@ -81,9 +84,36 @@ class Bubble:
     def centres(r):
         return (0.5 * (r[1:]**3 + r[:-1]**3)) ** (1 / 3)
 
+    def temp(self, V=None):
+        if not self.table:
+            return temperature(self.E, self.Nar, self.Nw, self.T)
+        V = self.volumes(self.r) if V is None else V
+        Nt = self.Nar + self.Nw
+        return ET.temperature(self.E / Nt, Nt / V, self.Nw / Nt)
+
+    def heat_capacity(self, V):
+        if not self.table:
+            return 1.5 * kB * self.Nar + self.Nw * c_w_vec(self.T)
+        Nt = self.Nar + self.Nw; n = Nt / V; x = self.Nw / Nt
+        d = 1e-3 * self.T
+        return Nt * (ET.energy(self.T + d, n, x) - ET.energy(self.T - d, n, x)) / (2 * d)
+
+    def T_equiv(self, V):
+        """Temperature that the cold (no chemistry, no ionisation) EOS would assign to the same
+        energy: what profile.analyse expects as input before applying chemistry post hoc."""
+        if not self.table:
+            return self.T
+        Nt = self.Nar + self.Nw; x = self.Nw / Nt; e = self.E / Nt
+        lo = np.full_like(e, 1.0); hi = np.full_like(e, 5e6)
+        for _ in range(60):
+            mid = 0.5 * (lo + hi); over = ET.e_cold(mid, x) > e
+            hi = np.where(over, mid, hi); lo = np.where(over, lo, mid)
+        return 0.5 * (lo + hi)
+
     def eos(self, V):
         Nt = self.Nar + self.Nw
-        p = Nt * kB * self.T / (V - Nt * B_AR)
+        z = ET.zfac(self.T, Nt / V, self.Nw / Nt) if self.table else 1.0
+        p = Nt * z * kB * self.T / (V - Nt * B_AR)
         m = self.Nar * P.M_AR + self.Nw * P.M_W
         rho = m / V
         c = np.sqrt(5 / 3 * p / rho) / (1 - Nt * B_AR / V)
@@ -111,7 +141,7 @@ class Bubble:
         dt = min(self.cfl * np.min(dr / (c + np.abs(du) + 1e-30)), dt_max, getattr(self, "dt_wall", np.inf),
                  0.02 * self.R / (abs(self.U) + 1e-30))
         # wall pressure seen by the liquid: last cell
-        pw = Ptot[-1]
+        pw = Ptot[-1] if self.wall_q else p[-1]
         if self.W is None:
             self.W = self.U - pw / (self.rho_l * self.c_l)
         # node accelerations
@@ -133,7 +163,7 @@ class Bubble:
         # compression work (explicit pressure)
         self.E = self.E - Ptot * (V_new - V)
         self.r, self.u = r_new, u_new
-        self.T = temperature(self.E, self.Nar, self.Nw, self.T)
+        self.T = self.temp(V_new)
         self.t += dt
         self.diffuse(dt)
         # condensation drains the wall cell and its inner node drifts to the wall: rezone
@@ -152,7 +182,7 @@ class Bubble:
         self.Nar, self.Nw, self.E = out
         self.u = np.interp(self.R * self.s, self.r, self.u)
         self.r = self.R * self.s
-        self.T = temperature(self.E, self.Nar, self.Nw, self.T)
+        self.T = self.temp()
         self.rezones += 1
 
     def diffuse(self, dt):
@@ -175,7 +205,7 @@ class Bubble:
         # the wall cell must not exchange more than a fraction of its content per step
         self.dt_wall = 0.3 * Nt[-1] / gf[N]
         # --- heat, implicit; wall at Tw
-        C = 1.5 * kB * self.Nar + self.Nw * c_w_vec(self.T)
+        C = self.heat_capacity(V)
         lo = -dt * kf[:N]; up = -dt * kf[1:N + 1]
         di = C + dt * (kf[:N] + kf[1:N + 1])
         rhs = C * self.T; rhs[-1] += dt * kf[N] * self.Tw
@@ -205,7 +235,7 @@ class Bubble:
         self.E = self.E + (Hf[:N] - Hf[1:]) * dt
         self.Nw = np.maximum(self.Nw + dNw, 0.0)
         self.Nar = self.Nar + dNar
-        self.T = temperature(self.E, self.Nar, self.Nw, self.T)
+        self.T = self.temp(V)
 
     def summary(self):
         V = self.volumes(self.r)
@@ -239,7 +269,7 @@ def run_collapse(res, lead=0.2e-6, window=0.6e-9, N=100, snaps=401, **kw):
             yc = rc / b.R
             p, _, _, _ = b.eos(V)
             frames.append(dict(t=b.t, R=b.R, U=b.U,
-                               T=np.append(np.interp(yp[:-1], yc, b.T), b.Tw),
+                               T=np.append(np.interp(yp[:-1], yc, b.T_equiv(V)), b.Tw),
                                x=np.append(np.interp(yp[:-1], yc, x), min(b.pv / p[-1], 0.999)),
                                n=np.append(np.interp(yp[:-1], yc, n), n[-1]),
                                p=float(np.sum(p * V) / V.sum())))
@@ -321,12 +351,14 @@ if __name__ == "__main__":
         c = W[T]
         res = P.run(f=26.5e3, cycles=2, d_scale=ds, **c)
         a_p = P.analyse(res)
+        import os
         b, hist, frames = run_collapse(res, N=N, d_scale=ds, mu_w=c["mu_w"], sigma_w=c["sigma_w"],
-                                       rho_l=c.get("rho_l"), c_l=c["c_l"])
+                                       rho_l=c.get("rho_l"), c_l=c["c_l"], wall_q=os.environ.get("WALLQ", "1") == "1",
+                                       cfl=float(os.environ.get("CFL", "0.3")), table=os.environ.get("TABLE", "0") == "1")
         a_c = analyse_frames(res, frames)
         H = {k: np.array([h[k] for h in hist]) for k in hist[0]}
         im = H["R"].argmin()
-        print(json.dumps(dict(T=T, d=ds, N=N,
+        print(json.dumps(dict(T=T, d=ds, N=N, wall_q=os.environ.get("WALLQ", "1"), table=os.environ.get("TABLE", "0"), cfl=os.environ.get("CFL", "0.3"),
                               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]),
                                              Tc_dyn=float(a_p["Tc_dyn"]), Rmin=float(a_p["Rmin"])),
                               compressible=dict(photons=float(a_c["photons"]), vap=float(a_c["vapour_frac"]), Tc=float(a_c["Tc"]),

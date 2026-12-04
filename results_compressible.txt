@@ -19,3 +19,13 @@ the converging-shock singularity, confined to a vanishing volume; the photon cou
 Ratios (N=100): 2.5/20 C = 5.6 (homobaric 177, experiment 8.3); 20/33 C = 84 (homobaric 240, experiment 44).
 Not converged in N at 2.5 and 33 C (factor 2-3); Rmin depends on N at 2.5 C -> the wall pressure (p + q of the
 wall cell) feeds artificial viscosity into the Keller-Miksis equation. To be fixed before conclusions.
+
+Step 4 (v0.15): dissociation and ionisation in the dynamical EOS (eos_table.py), wall pressure test.
+2.5 C, wall pressure without artificial viscosity (WALLQ=0), cold EOS: N=50 2.57e6, N=100 9.1e5 (with q: 7.6e5 / 3.5e5).
+Table EOS (dissociation + ionisation in the dynamics), wall pressure with q:
+                     N=50       N=100      ratio N100/N50   Rmin N50/N100 (um)   peak T (real) N50/N100
+2.5 C                3.9e5      1.4e5      0.36              0.715 / 0.783         36 / 121 kK
+20 C                 2.55e4     2.84e4     1.11              0.532 / 0.531         30 / 60 kK
+33 C                 314        1143       3.6               0.468 / 0.467         17 / 40 kK
+Only 20 C approaches convergence. At 2.5 and 33 C the light follows the converging-shock focus, whose peak
+temperature keeps rising with resolution; at 2.5 C the reflected shock also changes Rmin.
