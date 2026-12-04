@@ -276,9 +276,13 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
     collision efficiencies Ar 0.38, H2O 3.65) instead of being in equilibrium at every instant.
     rate_scale multiplies that rate."""
     N = res["N"]; vol_y = res["vol_y"]; y = res["y"]
-    tm, Rmax = collapse_time(res)
+    ext = "fields" in res                  # fields supplied by another solver (lagrange.py)
+    if ext:
+        tm, Rmax = res["tm"], collapse_time(res)[1]
+    else:
+        tm, Rmax = collapse_time(res)
     tf = np.linspace(tm - half, tm + half, npts)
-    R, U, p, T, x, n = unpack(res, tf)
+    R, U, p, T, x, n = res["fields"](tf) if ext else unpack(res, tf)
     Npart = n * vol_y[None, :] * R[:, None] ** 3          # particles per cell / (4 pi)
     im = R.argmin()
     out = dict(Rmax=Rmax, Rmin=R.min(), p_max=float(p.max()), n_centre=float(n[im, 0]), n_mean=float(Npart[im].sum() / (R[im] ** 3 / 3)),
@@ -290,7 +294,7 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
     R2, _, _, T2, x2, n2 = unpack(res, tt)
     Nar = (n2 * (1 - x2) * vol_y[None, :]).sum(1) * R2**3
     out["argon_drift"] = float(Nar.max() / Nar.min() - 1)
-    out["Umax"] = float(abs(res["sol"].sol(np.linspace(tm - 20e-9, tm + 1e-9, 4001))[2 * N + 1]).max())
+    out["Umax"] = float(abs(U).max()) if ext else float(abs(res["sol"].sol(np.linspace(tm - 20e-9, tm + 1e-9, 4001))[2 * N + 1]).max())
     out["Mach"] = out["Umax"] / res.get("c_l", cw)
     if not emission:
         return out
