@@ -255,7 +255,7 @@ class Bubble:
         xw = min(self.pv / p[-1], 0.999)
         gf[N] = gf[N] / (1 - xw)
         # the wall cell must not exchange more than a fraction of its content per step
-        self.dt_wall = 0.3 * Nt[-1] / gf[N]
+        self.dt_wall = getattr(self, "wall_dt_frac", 0.3) * Nt[-1] / gf[N]
         # --- heat, implicit; wall at Tw
         C = self.heat_capacity(V)
         lo = -dt * kf[:N]; up = -dt * kf[1:N + 1]

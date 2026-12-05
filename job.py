@@ -53,6 +53,7 @@ else:
                  rho_l=c.get("rho_l"), c_l=c["c_l"], wall_q=wall_q, table=table, visc=visc, econd=econd,
                  cfl=float(env("CFL", "0.3")), cl=float(env("CL", "0.25")), cq=float(env("CQ", "1.5")))
     b.pwx = env("PWX") == "1"
+    b.wall_dt_frac = float(env("WALLDT", "0.3"))
     hist, frames, k = [], [], 0
     store_t = np.arange(tm_p - 3 * window, tm_p + 3 * window, dt_frame)
 b.res = None                                   # the profile solution is not pickled
@@ -136,6 +137,7 @@ def fields(t):
 
 r2["fields"] = fields; r2["tm"] = float(0.5 * (tf[0] + tf[-1])); r2["Rmax"] = float(a_p["Rmax"])
 a = P.analyse(r2, npts=len(tf), half=(tf[-1] - tf[0]) / 2, nray=nray)
+a_att = P.analyse(r2, npts=len(tf), half=(tf[-1] - tf[0]) / 2, nray=nray, attachment=True) if env("ATTACH") == "1" else None
 
 H = {kk: np.array([h[kk] for h in hist]) for kk in hist[0]}
 im = H["R"].argmin()
@@ -144,7 +146,7 @@ ia = int(np.searchsorted(H["t"], H["t"][im] - 1e-9))
 dE = (H["Eint"][im] + H["Ekin"][im]) - (H["Eint"][ia] + H["Ekin"][ia])
 dacc = {q: float(H["acc_" + q][im] - H["acc_" + q][ia]) for q in ("work", "heat", "enth")}
 result = dict(name=name, T=T, N=N, flags=flags, lead_ns=lead * 1e9, cfl=b.cfl, cl=b.cl, cq=b.cq, native=native,
-              stretch=env("STRETCH", "1.0"), pwx=b.pwx, d_scale=b.d_scale, R0=c["R0"], Pa_atm=c["Pa_atm"],
+              stretch=env("STRETCH", "1.0"), pwx=b.pwx, d_scale=b.d_scale, wall_dt_frac=getattr(b, "wall_dt_frac", 0.3), R0=c["R0"], Pa_atm=c["Pa_atm"],
               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]),
                              Rmin=float(a_p["Rmin"]), ratio=float(a_p["Rmax"] / c["R0"])),
               compressible=dict(photons=float(a["photons"]), vap=float(a["vapour_frac"]), Tc=float(a["Tc"]),
@@ -153,6 +155,9 @@ result = dict(name=name, T=T, N=N, flags=flags, lead_ns=lead * 1e9, cfl=b.cfl, c
                                 T_colour=float(a["T_colour"]), rezones=int(H["rezones"][-1])),
               energy=dict(dE=float(dE), defect_rel=float((dE - sum(dacc.values())) / abs(dE)), **dacc,
                           Ekin_start=float(H["Ekin"][ia]), Eint_start=float(H["Eint"][ia])))
+if a_att is not None:
+    result["attachment"] = dict(photons=float(a_att["photons"]), fwhm_uv_ps=float(a_att["fwhm_uv"] * 1e12),
+                                fwhm_red_ps=float(a_att["fwhm_red"] * 1e12), T_colour=float(a_att["T_colour"]))
 json.dump(result, open(out, "w"))
 if os.path.exists(ck):
     os.remove(ck)

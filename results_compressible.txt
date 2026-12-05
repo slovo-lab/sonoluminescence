@@ -112,3 +112,13 @@ B. Vapour diffusivity factor:        2.5 C               20 C                33 
    No single factor fits all three points; x2-x2.5 puts all three within a factor 3-8 below experiment with the
    measured ordering and roughly the measured ratios (2.5/20: 14.5 vs 8.3; 20/33: 13.8 vs 44).
    At 2.5 C the light saturates (vapour-free ceiling ~1.3e6): the remaining x3.3 there is not vapour.
+
+Step 10 (v0.21): grid check of the x2 row and attachment emission (H-, O- radiative attachment).
+Wall-exchange time-step fraction raised 0.3 -> 1.5 for speed (N=100, 20 C, x2: 6.35e4 -> 6.95e4, Rmin 0.664 -> 0.652).
+Vapour diffusivity x2:      N=100                 N=200               N200/N100
+   2.5 C                    9.2e5                 1.13e6              1.23
+   20 C                     6.35e4 - 6.95e4       3.16e4              0.45 - 0.50
+   33 C                     3.97e3 - 4.6e3        2.09e3              0.45 - 0.53
+Attachment on (N=100): 20 C x1.37 (6.95e4 -> 9.51e4); 33 C x2.46 (3.97e3 -> 9.78e3). Flash widths unchanged (73/76, 34/39 ps).
+Best estimate at x2 (N=200 times the attachment factor): 2.5 C >= 1.1e6, 20 C 4.3e4, 33 C 5.1e3;
+model / experiment: 0.26 / 0.08 / 0.43.  Not converged at 20 and 33 C (factor 2 per doubling).
