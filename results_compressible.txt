@@ -68,3 +68,29 @@ Linear viscosity coefficient at N=100: cl = 0.1 / 0.25 / 0.5 -> photons 2.6e3 / 
 2.5 C, N=100: 1.5e5 photons, Rmin 0.762.
 The photon count still falls with N (x3.2, x2.0 per doubling); a geometric extrapolation gives a few hundred
 photons at 20 C, i.e. ~20x below the homobaric model (1.1e4) and ~1000x below experiment (5.3e5).
+
+Step 8 (v0.19): the audit items in order. 20 C unless stated; photons 200-800 nm; full physics = flags 1111.
+1. Light on the solver's own grid (conservative remap, one ray per shell, frames every 1.5 ps) instead of 40 shells:
+   N=50: 6.53e3 (was 6.49e3); N=100: 2.06e3 (2.08e3).  Not the cause.
+2. Grid clustered at the wall (stretch 1.5; a free-volume time-step limit was needed for the dense cold layer
+   that forms at the wall):          N = 50 / 100 / 200
+   20 C   photons 3.1e3 / 1.46e3 / 1.01e3     Rmin 0.600 / 0.600 / 0.598 um   (uniform: 6.5e3/2.1e3/1.0e3, 0.568/0.589/0.601)
+   2.5 C  photons 2.0e5 / 1.8e5 / 2.6e5       Rmin 0.743 / 0.751 / 0.738
+   33 C   photons 110 / 43 / 67               Rmin 0.500 / 0.522 / 0.547
+   stretch 2.0, 20 C: N = 50 / 100: 1.0e3 / 8.7e2, Rmin 0.646 / 0.616.
+   At N=200 a ~3 ps spike from the converging-shock focus (peak T > 1e5 K) appears on top of the ~30 ps flash.
+3. Wall pressure extrapolated to the interface (PWX=1): unstable with the lagged acceleration; dropped. The
+   wall-clustered grid reduces the same error by the cell-size ratio.
+4. Energy audit, last nanosecond before Rmin: |d(Eint+Ekin) - work - heat - enthalpy| / dE = 0.15-0.55 %;
+   heat lost to the wall = 3 % of the compression work.
+5. Ablation, N=100, stretch 1.5: homobaric model 1.08e4 (Rmin 0.592)
+   compressible, cold EOS (chemistry/ionisation post hoc as in the homobaric model)   3.5e3   Rmin 0.650
+   + dissociation/ionisation in the dynamics, viscosity (no electron conduction)        1.3e3   0.636
+   + electron conduction (full)                                                         1.46e3  0.600
+   full without viscosity                                                               1.15e3  0.610
+   cold EOS without artificial viscosity in the wall pressure                           4.0e3   0.630
+6. Expansion ratio matched by R0 at fixed P_a (homobaric): 20 C: even R0 = 1.95 um gives 12.8 < 13.5, photons 5.7e3;
+   33 C: R0 = 2.84 um gives 10.5, photons 40.  Dimmer than the nominal inputs: this route is closed.
+
+Best current values (stretch 1.5, N = 100-200):  2.5 C ~2e5 (+-30 %), 20 C ~1e3 (x1.5), 33 C ~60 (x1.6).
+Experiment: 4.4e6 / 5.3e5 / 1.2e4.  Homobaric: 1.9e6 / 1.1e4 / 45.

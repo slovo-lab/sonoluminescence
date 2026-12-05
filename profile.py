@@ -278,7 +278,7 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
     N = res["N"]; vol_y = res["vol_y"]; y = res["y"]
     ext = "fields" in res                  # fields supplied by another solver (lagrange.py)
     if ext:
-        tm, Rmax = res["tm"], collapse_time(res)[1]
+        tm, Rmax = res["tm"], res["Rmax"] if "Rmax" in res else collapse_time(res)[1]
     else:
         tm, Rmax = collapse_time(res)
     tf = np.linspace(tm - half, tm + half, npts)
@@ -290,10 +290,11 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
                Tc_dyn=T[:, 0].max(),
                Tavg_dyn=float(((Npart * T).sum(1) / Npart.sum(1)).max()))
     # conservation check over the whole run: argon number
-    tt = np.linspace(res["sol"].t[-1] - 1 / res["f"], res["sol"].t[-1], 2001)
-    R2, _, _, T2, x2, n2 = unpack(res, tt)
-    Nar = (n2 * (1 - x2) * vol_y[None, :]).sum(1) * R2**3
-    out["argon_drift"] = float(Nar.max() / Nar.min() - 1)
+    if not ext:
+        tt = np.linspace(res["sol"].t[-1] - 1 / res["f"], res["sol"].t[-1], 2001)
+        R2, _, _, T2, x2, n2 = unpack(res, tt)
+        Nar = (n2 * (1 - x2) * vol_y[None, :]).sum(1) * R2**3
+        out["argon_drift"] = float(Nar.max() / Nar.min() - 1)
     out["Umax"] = float(abs(U).max()) if ext else float(abs(res["sol"].sol(np.linspace(tm - 20e-9, tm + 1e-9, 4001))[2 * N + 1]).max())
     out["Mach"] = out["Umax"] / res.get("c_l", cw)
     if not emission:
@@ -350,7 +351,7 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
     B = np.zeros_like(kap)
     B[hot] = planck(lam[None, :], Tq[:, None])
     # ---- ray tracing: shells bounded by faces; node N (wall half-cell) is cold, dropped
-    yf = 0.5 * (y[1:] + y[:-1])
+    yf = res["yf"] if "yf" in res else 0.5 * (y[1:] + y[:-1])   # outer faces of shells 0..N-1
     edges = np.concatenate([[0.0], yf[:-1]])            # inner edges of shells 0..N-1, outer = yf
     outer = yf                                          # outer radius of shell i (i = 0..N-1)
     pb = (np.arange(nray) + 0.5) / nray * outer[-1]     # impact parameters / R

@@ -77,6 +77,8 @@ class Bubble:
         self.t = t0
         self.R, self.U = R, U
         self.W = None; self.Udot_prev = 0.0
+        self.pwx = False                          # extrapolate the wall pressure to the interface (v0.19)
+        self.acc = dict(work=0.0, heat=0.0, enth=0.0, visc_wall=0.0)   # energy audit (v0.19)
 
     @staticmethod
     def volumes(r):
@@ -152,6 +154,10 @@ class Bubble:
         dr = np.diff(r)
         dt = min(self.cfl * np.min(dr / (c + np.abs(du) + 1e-30)), dt_max, getattr(self, "dt_wall", np.inf),
                  0.02 * self.R / (abs(self.U) + 1e-30))
+        # stiff hard-core EOS: limit the change of the free volume V - N b per step (cold dense
+        # layer at the wall approaches close packing late in the collapse)
+        free = 1 - (self.Nar + self.Nw) * B_AR / V
+        dt = min(dt, 0.05 * np.min(free * dr / (np.abs(du) + 1e-30)))
         rc = self.centres(r)
         if self.visc:
             # tau_rr = 4/3 mu (du/dr - u/r); argon mu = 2.27e-5 Pa s at 300 K, ~T^0.7 (consistent with KAPPA_G)
@@ -164,6 +170,8 @@ class Bubble:
             tau = np.zeros_like(p)
         # wall pressure seen by the liquid: last cell
         pw = (Ptot[-1] if self.wall_q else p[-1]) - tau[-1]
+        if self.pwx:      # dp/dr = -rho du/dt, gas at the wall accelerates with the wall
+            pw = pw - rho[-1] * self.Udot_prev * (self.R - rc[-1])
         if self.W is None:
             self.W = self.U - pw / (self.rho_l * self.c_l)
         # node accelerations
@@ -184,6 +192,8 @@ class Bubble:
         r_new[0] = 0.0
         self.R = r_new[-1]
         V_new = self.volumes(r_new)
+        # energy audit: work done on the gas through the wall surface (pressure of the wall cell)
+        self.acc["work"] -= (Ptot[-1] - tau[-1]) * FOUR_PI / 3 * (r_new[-1]**3 - r[-1]**3)
         # compression work (explicit pressure) and viscous dissipation
         self.E = self.E - Ptot * (V_new - V)
         if self.visc:
@@ -254,6 +264,7 @@ class Bubble:
         up[-1] = 0.0
         Tn = tridiag(lo, di, up, rhs)
         self.E = self.E + C * (Tn - self.T)
+        self.acc["heat"] -= kf[N] * (Tn[-1] - self.Tw) * dt
         self.T = Tn
         # --- vapour, implicit in x; wall at saturation
         x = self.Nw / Nt
@@ -276,9 +287,16 @@ class Bubble:
         hw_wall = e_w(np.array([self.Tw]))[0] + kB * self.Tw
         Hf[N] = G[N] * (hw[-1] if G[N] > 0 else hw_wall)
         self.E = self.E + (Hf[:N] - Hf[1:]) * dt
+        self.acc["enth"] -= Hf[N] * dt
         self.Nw = np.maximum(self.Nw + dNw, 0.0)
         self.Nar = self.Nar + dNar
         self.T = self.temp(V)
+
+    def energy(self):
+        """Internal energy plus kinetic energy of the interior nodes (the wall node is driven)."""
+        m = self.Nar * P.M_AR + self.Nw * P.M_W
+        mn = 0.5 * (m[1:] + m[:-1])
+        return float(self.E.sum()), float(0.5 * np.sum(mn * self.u[1:-1]**2))
 
     def summary(self):
         V = self.volumes(self.r)
@@ -286,7 +304,8 @@ class Bubble:
         Nt = self.Nar + self.Nw
         return dict(t=self.t, R=self.R, U=self.U, Tc=float(self.T[0]), Tmax=float(self.T.max()),
                     vap=float(self.Nw.sum() / Nt.sum()), pmax=float(p.max()), pmin=float(p.min()),
-                    Nar=float(self.Nar.sum()), rezones=self.rezones)
+                    Nar=float(self.Nar.sum()), rezones=self.rezones, Eint=self.energy()[0], Ekin=self.energy()[1],
+                    **{"acc_" + k: v for k, v in self.acc.items()})
 
 
 def run_collapse(res, lead=0.2e-6, window=0.6e-9, N=100, snaps=401, **kw):

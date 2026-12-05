@@ -1,0 +1,6 @@
+import json, glob, sys
+for f in sorted(glob.glob('jobs/%s*.json' % (sys.argv[1] if len(sys.argv) > 1 else ''))):
+    d = json.load(open(f)); c = d['compressible']; e = d.get('energy', {})
+    print('%-12s T%-4s N%-4d %s st%s pwx%d nat%d | photons %.3g Rmin %.3f Tmax %.0f fwhm %.0f/%.0f ps Tcol %.0f | vap %.4f | Edefect %.2g%% heat/work %.3f' % (
+        d['name'], d['T'], d['N'], d['flags'], d.get('stretch'), d.get('pwx', 0), d.get('native', 0), c['photons'], c['Rmin'] * 1e6, c['Tmax'],
+        c.get('fwhm_uv_ps', 0), c.get('fwhm_red_ps', 0), c.get('T_colour', 0), c['vap'], 100 * e.get('defect_rel', 0), e.get('heat', 0) / e.get('work', 1)))
