@@ -40,7 +40,9 @@ else:
     res = profile_run()
     tm_p, _ = P.collapse_time(res)
     b = L.Bubble(res, tm_p - lead, N=N, mu_w=c["mu_w"], sigma_w=c["sigma_w"], rho_l=c.get("rho_l"),
-                 c_l=c["c_l"], wall_q=wall_q, table=table, visc=visc, econd=econd)
+                 c_l=c["c_l"], wall_q=wall_q, table=table, visc=visc, econd=econd,
+                 cfl=float(os.environ.get("CFL", "0.3")))
+    b.no_rezone_after = tm_p - float(os.environ["NOREZONE_NS"]) * 1e-9 if "NOREZONE_NS" in os.environ else np.inf
     hist, frames, k = [], [], 0
     store_t = np.linspace(tm_p - 3 * window, tm_p + 3 * window, 3 * (snaps - 1) + 1)
 b.res = None                                   # the profile solution is not pickled
@@ -78,12 +80,20 @@ a = L.analyse_frames(res, fr)
 a_p = P.analyse(res)
 H = {kk: np.array([h[kk] for h in hist]) for kk in hist[0]}
 im = H["R"].argmin()
-result = dict(name=name, T=T, N=N, flags=flags, lead_ns=lead * 1e9,
+result = dict(name=name, T=T, N=N, flags=flags, lead_ns=lead * 1e9, cfl=b.cfl, norezone_ns=os.environ.get("NOREZONE_NS"),
               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]), Rmin=float(a_p["Rmin"])),
               compressible=dict(photons=float(a["photons"]), vap=float(a["vapour_frac"]), Tc=float(a["Tc"]),
                                 Tc_dyn=float(a["Tc_dyn"]), Rmin=float(H["R"][im]), Tmax=float(H["Tmax"].max()),
                                 rezones=int(H["rezones"][-1])),
               Rt=[[float((t - tm_p) * 1e9), float(R * 1e6), float(Tc), float(Tm)] for t, R, Tc, Tm in
                   zip(H["t"], H["R"], H["Tc"], H["Tmax"]) if abs(t - tm_p) < 3e-9][::5])
+snap = []
+for off in (-0.5e-9, -0.3e-9, -0.2e-9, -0.1e-9):
+    f = min(frames, key=lambda f: abs(f["t"] - (tm_p + off)))
+    yy = np.linspace(0.05, 0.95, 10)
+    snap.append(dict(t_ns=float((f["t"] - tm_p) * 1e9), R=float(f["R"] * 1e6), p_mean=float(f["p"]),
+                     T=[float(v) for v in np.interp(yy, f["rc_over_R"], f["T"])],
+                     n=[float(v) for v in np.interp(yy, f["rc_over_R"], f["n"])]))
+result["snap"] = snap
 json.dump(result, open(out, "w"))
 print(json.dumps(result))

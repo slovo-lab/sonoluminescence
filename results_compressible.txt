@@ -45,3 +45,16 @@ Earlier (electron conduction, no viscosity, before the wall-cell fix), 20 C with
 2.3e4 / 5.6e3 / 3.0e3 / 1.2e3, Rmin 0.534 / 0.587 / 0.624 / 0.691.
 20 C: R(t) identical down to 1 ns before collapse; the runs separate during the last ~0.5 ns (finer grid ->
 slower final collapse, larger Rmin). Cause not identified.
+
+Step 6 (v0.17): search for the 20 C non-convergence.
+- CFL 0.3 -> 0.1 at N=100: 2.5e4 -> 2.7e4 photons, Rmin unchanged (0.532): not the time step.
+- Global remap disabled in the last 3 ns at N=100: Rmin 0.532 -> 0.603. The global remap changed the kinetic
+  energy of the collapsing gas; replaced by an outer-region remap (smallest uncompressed group of wall cells).
+- With the new remap, full physics, 20 C:  N = 50/100/200: photons 2.46e4 / 4.7e3 / 2.1e3, Rmin 0.532/0.594/0.655;
+  2.5 C: N = 100/200: 1.01e5 / 6.8e4, Rmin 0.811 / 0.885;  33 C N=100: 386.
+- Field snapshots at -0.5, -0.3, -0.2, -0.1 ns (N = 50/100/200) agree within 1-3 % in R, mean pressure, T and n
+  profiles: the runs separate only in the last ~0.1 ns, when the converging compression steepens into shocks.
+- Without artificial viscosity in the wall pressure (gas-side interface velocity kept): Rmin 0.532/0.543/0.560,
+  photons 2.7e4 / 1.2e4 / 3.8e3 for N = 50/100/200.
+Conclusion: the remaining grid dependence lives in the last 0.1 ns and in the shock treatment (artificial
+viscosity), both at the wall and at the centre.

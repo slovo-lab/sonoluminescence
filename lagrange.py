@@ -188,21 +188,33 @@ class Bubble:
         self.t += dt
         self.diffuse(dt)
         # condensation drains the wall cell and its inner node drifts to the wall: rezone
-        if self.r[-1] - self.r[-2] < 0.5 * self.R * (self.s[-1] - self.s[-2]):
+        if (self.r[-1] - self.r[-2] < 0.5 * self.R * (self.s[-1] - self.s[-2])
+                and self.t < getattr(self, "no_rezone_after", np.inf)):
             self.rezone()
         return dt
 
     def rezone(self):
-        """Conservative remap of particles and energy onto the reference grid R*s
-        (piecewise constant in volume); node velocities interpolated linearly."""
-        xi_old = self.r**3; xi_new = (self.R * self.s)**3
-        out = []
-        for q in (self.Nar, self.Nw, self.E):
-            Q = np.concatenate([[0.0], np.cumsum(q)])
-            out.append(np.diff(np.interp(xi_new, xi_old, Q)))
-        self.Nar, self.Nw, self.E = out
-        self.u = np.interp(self.R * self.s, self.r, self.u)
-        self.r = self.R * self.s
+        """Outer-region conservative rezone (v0.17): the smallest outer group of cells (at least 3)
+        that is not compressed overall is remapped onto the reference spacing between its fixed inner node and the wall; particles
+        and energy piecewise constant in volume, velocities interpolated.  The inner gas, where a
+        converging shock may travel, is not touched.  (The earlier global remap changed the
+        kinetic energy of the collapsing gas and, late in the collapse, the minimum radius;
+        issue #17, step 6.)"""
+        N = len(self.T)
+        r = self.r
+        s = self.s
+        # smallest outer region (at least 3 cells) whose average spacing is >= 0.75 of the reference
+        k0 = N - 3
+        while k0 > 0 and (self.R - r[k0]) < 0.75 * self.R * (s[-1] - s[k0]):
+            k0 -= 1
+        new = r[k0] + (self.R - r[k0]) * (s[k0:] - s[k0]) / (s[-1] - s[k0])
+        xi_old = r[k0:]**3; xi_new = new**3
+        for name in ("Nar", "Nw", "E"):
+            q = getattr(self, name)
+            Q = np.concatenate([[0.0], np.cumsum(q[k0:])])
+            q[k0:] = np.diff(np.interp(xi_new, xi_old, Q))
+        self.u[k0:] = np.interp(new, r[k0:], self.u[k0:])
+        self.r[k0:] = new
         self.T = self.temp()
         self.rezones += 1
 
