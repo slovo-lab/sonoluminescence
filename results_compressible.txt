@@ -58,3 +58,13 @@ Step 6 (v0.17): search for the 20 C non-convergence.
   photons 2.7e4 / 1.2e4 / 3.8e3 for N = 50/100/200.
 Conclusion: the remaining grid dependence lives in the last 0.1 ns and in the shock treatment (artificial
 viscosity), both at the wall and at the centre.
+
+Step 7 (v0.18): audit.
+Bug: sound speed of the hard-core gas was sqrt(gamma p/rho)/(1-nb) instead of sqrt(gamma p/(rho (1-nb))):
+c (and the linear artificial viscosity) too large by up to x2 in the densest state. Fixed.
+20 C, full physics, after the fix:   N = 50 / 100 / 200: photons 6.5e3 / 2.05e3 / 1.02e3, Rmin 0.568 / 0.589 / 0.601 um
+(before: 2.46e4 / 4.7e3 / 2.1e3, Rmin 0.532 / 0.594 / 0.655). Rmin now converges (differences 0.021, 0.012).
+Linear viscosity coefficient at N=100: cl = 0.1 / 0.25 / 0.5 -> photons 2.6e3 / 2.05e3 / 1.9e3, Rmin 0.576 / 0.589 / 0.613.
+2.5 C, N=100: 1.5e5 photons, Rmin 0.762.
+The photon count still falls with N (x3.2, x2.0 per doubling); a geometric extrapolation gives a few hundred
+photons at 20 C, i.e. ~20x below the homobaric model (1.1e4) and ~1000x below experiment (5.3e5).

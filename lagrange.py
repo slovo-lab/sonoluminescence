@@ -118,7 +118,12 @@ class Bubble:
         p = Nt * z * kB * self.T / (V - Nt * B_AR)
         m = self.Nar * P.M_AR + self.Nw * P.M_W
         rho = m / V
-        c = np.sqrt(5 / 3 * p / rho) / (1 - Nt * B_AR / V)
+        # hard-core gas: c^2 = gamma p / (rho (1 - n b)).  (Until v0.17 this was divided by (1 - n b)
+        # instead of its square root, which inflated c - and the linear artificial viscosity - by
+        # up to x2 in the densest state.)  OLDC=1 restores the old expression for comparison.
+        import os
+        f = 1 - Nt * B_AR / V
+        c = np.sqrt(5 / 3 * p / rho) / (f if os.environ.get("OLDC") == "1" else np.sqrt(f))
         return p, rho, c, m
 
     def km_wdot(self, pw):
