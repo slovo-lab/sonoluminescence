@@ -4,7 +4,7 @@
 
 Environment: STRETCH (wall clustering of the grid, default 1.0), PWX=1 (wall pressure extrapolated
 to the interface), CFL, CL, CQ, LEAD_NS (start before the profile collapse, default 30),
-R0_UM / PA_ATM (override the case), NATIVE=0 (light on the 40-shell profile grid, as before v0.19).
+R0_UM / PA_ATM (override the case), D_SCALE (vapour diffusivity factor), NATIVE=0 (light on the 40-shell profile grid, as before v0.19).
 
 Each call integrates for at most budget_s seconds, then saves a checkpoint jobs/<name>.pkl.
 When the collapse window has been passed, the light is computed on the solver's own grid
@@ -39,7 +39,7 @@ window, dt_frame = 0.6e-9, 1.5e-12
 
 
 def profile_run():
-    return P.run(f=26.5e3, cycles=2, **c)
+    return P.run(f=26.5e3, cycles=2, d_scale=float(env("D_SCALE", "1")), **c)
 
 
 if os.path.exists(ck):
@@ -49,7 +49,7 @@ if os.path.exists(ck):
 else:
     res = profile_run()
     tm_p, _ = P.collapse_time(res)
-    b = L.Bubble(res, tm_p - lead, N=N, stretch=float(env("STRETCH", "1.0")), mu_w=c["mu_w"], sigma_w=c["sigma_w"],
+    b = L.Bubble(res, tm_p - lead, N=N, d_scale=float(env("D_SCALE", "1")), stretch=float(env("STRETCH", "1.0")), mu_w=c["mu_w"], sigma_w=c["sigma_w"],
                  rho_l=c.get("rho_l"), c_l=c["c_l"], wall_q=wall_q, table=table, visc=visc, econd=econd,
                  cfl=float(env("CFL", "0.3")), cl=float(env("CL", "0.25")), cq=float(env("CQ", "1.5")))
     b.pwx = env("PWX") == "1"
@@ -144,7 +144,7 @@ ia = int(np.searchsorted(H["t"], H["t"][im] - 1e-9))
 dE = (H["Eint"][im] + H["Ekin"][im]) - (H["Eint"][ia] + H["Ekin"][ia])
 dacc = {q: float(H["acc_" + q][im] - H["acc_" + q][ia]) for q in ("work", "heat", "enth")}
 result = dict(name=name, T=T, N=N, flags=flags, lead_ns=lead * 1e9, cfl=b.cfl, cl=b.cl, cq=b.cq, native=native,
-              stretch=env("STRETCH", "1.0"), pwx=b.pwx, R0=c["R0"], Pa_atm=c["Pa_atm"],
+              stretch=env("STRETCH", "1.0"), pwx=b.pwx, d_scale=b.d_scale, R0=c["R0"], Pa_atm=c["Pa_atm"],
               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]),
                              Rmin=float(a_p["Rmin"]), ratio=float(a_p["Rmax"] / c["R0"])),
               compressible=dict(photons=float(a["photons"]), vap=float(a["vapour_frac"]), Tc=float(a["Tc"]),

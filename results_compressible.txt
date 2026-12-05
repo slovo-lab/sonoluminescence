@@ -94,3 +94,21 @@ Step 8 (v0.19): the audit items in order. 20 C unless stated; photons 200-800 nm
 
 Best current values (stretch 1.5, N = 100-200):  2.5 C ~2e5 (+-30 %), 20 C ~1e3 (x1.5), 33 C ~60 (x1.6).
 Experiment: 4.4e6 / 5.3e5 / 1.2e4.  Homobaric: 1.9e6 / 1.1e4 / 45.
+
+Step 9 (v0.20): the two surviving tests in the compressible model (full physics, N=100, stretch 1.5).
+A. Drive matched to the measured expansion ratio (homobaric matching; the ratio is set by the slow phase):
+   20 C: P_a 1.30 -> 1.42 atm (ratio 13.5): photons 1.46e3 -> 676, vapour at collapse 6.8 % -> 10.6 %.
+   (2.5 C would need 1.575 atm for ratio 15; homobaric photons 1.9e6 -> 6.4e6.)
+   In the compressible model a stronger drive brings more vapour and less light at 20 C: route closed.
+B. Vapour diffusivity factor:        2.5 C               20 C                33 C
+   x1      photons (vapour)      ~2e5   (3.1 %)      ~1e3   (6.8 %)      ~60    (11.8 %)
+   x2                            9.2e5  (1.1 %)      6.35e4 (2.6 %)      4.6e3  (4.7 %)
+   x3                            -                   1.98e5 (1.35 %)     -
+   x4                            1.32e6 (0.33 %)     3.9e5  (0.81 %)     1.01e5 (1.5 %)
+   experiment                    4.4e6               5.3e5               1.2e4
+   model / experiment at x2:     0.21                0.12                0.38
+   Flash width (FWHM, 300-400 nm / 590-650 nm), x2: 2.5 C ~400 ps, 20 C 67/72 ps, 33 C 31/34 ps - the same
+   in the UV and in the red.
+   No single factor fits all three points; x2-x2.5 puts all three within a factor 3-8 below experiment with the
+   measured ordering and roughly the measured ratios (2.5/20: 14.5 vs 8.3; 20/33: 13.8 vs 44).
+   At 2.5 C the light saturates (vapour-free ceiling ~1.3e6): the remaining x3.3 there is not vapour.
