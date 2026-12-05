@@ -47,7 +47,7 @@ def temperature(E, Nar, Nw, Tg):
 class Bubble:
     def __init__(self, res, t0, N=100, stretch=1.0, cq=1.5, cl=0.25, cfl=0.3,
                  d_scale=1.0, k_scale=1.0, d_exp=0.7, mu_w=1.0e-3, sigma_w=0.0725,
-                 rho_l=None, c_l=None, wall_q=True, table=False):
+                 rho_l=None, c_l=None, wall_q=True, table=False, visc=False, econd=False):
         self.res = res
         self.f = res["f"]; self.w = 2 * np.pi * self.f
         self.Pa = res["Pa_atm"] * 101325.0; self.pv = res["pv"]; self.Tw = res["Tw"]
@@ -57,6 +57,8 @@ class Bubble:
         self.cq, self.cl, self.cfl = cq, cl, cfl
         self.wall_q = wall_q                      # include artificial viscosity in the wall pressure
         self.table = table                        # dissociation + ionisation in the dynamical EOS (v0.15)
+        self.visc = visc                          # Navier-Stokes viscosity of the gas (v0.16)
+        self.econd = econd                        # electron heat conduction (v0.16, needs table)
         self.d_scale, self.k_scale, self.d_exp = d_scale, k_scale, d_exp
         R, U, p, T, x, n = P.unpack(res, np.array([t0]))
         R, U = float(R[0]), float(U[0])
@@ -135,19 +137,36 @@ class Bubble:
         V = self.volumes(r)
         p, rho, c, m = self.eos(V)
         du = np.diff(u)
+        # wall cell: the gas at the interface moves with U plus the condensation (Stefan) velocity,
+        # not with the liquid; using U there puts the phase-change velocity jump into q and tau
+        nlast = (self.Nar[-1] + self.Nw[-1]) / V[-1]
+        u_gw = self.U + getattr(self, "G_wall", 0.0) / (FOUR_PI * self.R**2 * nlast)
+        du[-1] = u_gw - u[-2]
         q = np.where(du < 0, rho * (self.cq**2 * du**2 + self.cl * c * np.abs(du)), 0.0)
         Ptot = p + q
         dr = np.diff(r)
         dt = min(self.cfl * np.min(dr / (c + np.abs(du) + 1e-30)), dt_max, getattr(self, "dt_wall", np.inf),
                  0.02 * self.R / (abs(self.U) + 1e-30))
+        rc = self.centres(r)
+        if self.visc:
+            # tau_rr = 4/3 mu (du/dr - u/r); argon mu = 2.27e-5 Pa s at 300 K, ~T^0.7 (consistent with KAPPA_G)
+            mu = 2.27e-5 * (self.T / T_REF) ** 0.7
+            ub = 0.5 * (u[1:] + u[:-1]); ub[-1] = 0.5 * (u[-2] + u_gw)
+            Dj = du / dr - ub / rc
+            tau = 4 / 3 * mu * Dj
+            dt = min(dt, 0.2 * np.min(rho * dr**2 / (4 / 3 * mu)))
+        else:
+            tau = np.zeros_like(p)
         # wall pressure seen by the liquid: last cell
-        pw = Ptot[-1] if self.wall_q else p[-1]
+        pw = (Ptot[-1] if self.wall_q else p[-1]) - tau[-1]
         if self.W is None:
             self.W = self.U - pw / (self.rho_l * self.c_l)
         # node accelerations
         mn = 0.5 * (m[1:] + m[:-1])
         a = np.zeros_like(r)
         a[1:-1] = -FOUR_PI * r[1:-1]**2 * np.diff(Ptot) / mn
+        if self.visc:
+            a[1:-1] += FOUR_PI / r[1:-1] * np.diff(rc**3 * tau) / mn
         Wdot = self.km_wdot(pw)
         u_new = u + dt * a
         u_new[0] = 0.0
@@ -160,8 +179,10 @@ class Bubble:
         r_new[0] = 0.0
         self.R = r_new[-1]
         V_new = self.volumes(r_new)
-        # compression work (explicit pressure)
+        # compression work (explicit pressure) and viscous dissipation
         self.E = self.E - Ptot * (V_new - V)
+        if self.visc:
+            self.E = self.E + tau * Dj * V * dt
         self.r, self.u = r_new, u_new
         self.T = self.temp(V_new)
         self.t += dt
@@ -193,6 +214,10 @@ class Bubble:
         # face transport coefficients (faces = interior nodes 1..N-1, plus wall)
         Tf = np.concatenate([[self.T[0]], 0.5 * (self.T[1:] + self.T[:-1]), [0.5 * (self.T[-1] + self.Tw)]])
         kap = self.k_scale * KAPPA_G * (Tf / T_REF) ** 0.7
+        if self.econd:
+            ke = ET.kappa_e(self.T, Nt / V, self.Nw / Nt)
+            kef = np.concatenate([[ke[0]], 0.5 * (ke[1:] + ke[:-1]), [0.5 * ke[-1]]])
+            kap = kap + kef
         nD = self.d_scale * D0_DIFF * N_REF * (Tf / self.Tw) ** self.d_exp
         dist = np.concatenate([[1.0], np.diff(rc), [R - rc[-1]]])
         area = FOUR_PI * r**2
@@ -223,6 +248,7 @@ class Bubble:
         G = np.zeros(N + 1)                       # outward vapour flux through faces, molecules/s
         G[1:N] = -gf[1:N] * np.diff(xn)
         G[N] = -gf[N] * (xw - xn[-1])
+        self.G_wall = G[N]
         dNw = (G[:N] - G[1:]) * dt
         A = -G.copy(); A[N] = 0.0                 # argon: equimolar counter-flux, none at the wall
         dNar = (A[:N] - A[1:]) * dt
@@ -315,6 +341,11 @@ def noh(N=200, t_end=0.6, gamma=5 / 3, cq=1.5, cl=0.25, cfl=0.3):
         p = (gamma - 1) * e / V
         c = np.sqrt(gamma * p / rho)
         du = np.diff(u)
+        # wall cell: the gas at the interface moves with U plus the condensation (Stefan) velocity,
+        # not with the liquid; using U there puts the phase-change velocity jump into q and tau
+        nlast = (self.Nar[-1] + self.Nw[-1]) / V[-1]
+        u_gw = self.U + getattr(self, "G_wall", 0.0) / (FOUR_PI * self.R**2 * nlast)
+        du[-1] = u_gw - u[-2]
         q = np.where(du < 0, rho * (cq**2 * du**2 + cl * c * np.abs(du)), 0.0)
         Ptot = p + q
         dt = min(cfl * np.min(np.diff(r) / (c + np.abs(du) + 1e-30)), t_end - t)
@@ -354,11 +385,12 @@ if __name__ == "__main__":
         import os
         b, hist, frames = run_collapse(res, N=N, d_scale=ds, mu_w=c["mu_w"], sigma_w=c["sigma_w"],
                                        rho_l=c.get("rho_l"), c_l=c["c_l"], wall_q=os.environ.get("WALLQ", "1") == "1",
-                                       cfl=float(os.environ.get("CFL", "0.3")), table=os.environ.get("TABLE", "0") == "1")
+                                       cfl=float(os.environ.get("CFL", "0.3")), table=os.environ.get("TABLE", "0") == "1",
+                                       visc=os.environ.get("VISC", "0") == "1", econd=os.environ.get("ECOND", "0") == "1")
         a_c = analyse_frames(res, frames)
         H = {k: np.array([h[k] for h in hist]) for k in hist[0]}
         im = H["R"].argmin()
-        print(json.dumps(dict(T=T, d=ds, N=N, wall_q=os.environ.get("WALLQ", "1"), table=os.environ.get("TABLE", "0"), cfl=os.environ.get("CFL", "0.3"),
+        print(json.dumps(dict(T=T, d=ds, N=N, wall_q=os.environ.get("WALLQ", "1"), table=os.environ.get("TABLE", "0"), visc=os.environ.get("VISC", "0"), econd=os.environ.get("ECOND", "0"), cfl=os.environ.get("CFL", "0.3"),
                               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]),
                                              Tc_dyn=float(a_p["Tc_dyn"]), Rmin=float(a_p["Rmin"])),
                               compressible=dict(photons=float(a_c["photons"]), vap=float(a_c["vapour_frac"]), Tc=float(a_c["Tc"]),
