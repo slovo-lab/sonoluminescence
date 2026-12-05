@@ -122,3 +122,25 @@ Vapour diffusivity x2:      N=100                 N=200               N200/N100
 Attachment on (N=100): 20 C x1.37 (6.95e4 -> 9.51e4); 33 C x2.46 (3.97e3 -> 9.78e3). Flash widths unchanged (73/76, 34/39 ps).
 Best estimate at x2 (N=200 times the attachment factor): 2.5 C >= 1.1e6, 20 C 4.3e4, 33 C 5.1e3;
 model / experiment: 0.26 / 0.08 / 0.43.  Not converged at 20 and 33 C (factor 2 per doubling).
+
+Step 11 (v0.22): faster solver.
+Two explicit time-step limits were set by cells thinner than the mean free path. Both replaced by the physics that
+applies there: (a) the vapour flux at the wall is limited by the kinetic (Hertz-Knudsen) flux, accommodation
+coefficient alpha = 1, in series with diffusion; (b) the viscosity is capped where the cell Reynolds number < 1.
+Time step is now the acoustic one: N=400 runs in ~2.5 min on 4 cores (was ~1 h).
+The kinetic limit is a change of physics: it traps more vapour (20 C, diffusivity x2: 2.6 % -> 3.45 %; 33 C: 4.7 -> 6.5 %).
+
+Grid convergence, diffusivity x2, full physics:   N = 50 / 100 / 200 / 400
+   20 C   8.15e4 / 3.79e4 / 2.70e4 / 2.27e4        Rmin 0.614 / 0.644 / 0.621 / 0.627
+   33 C   -      / 1.27e3 / 477    / 498           Rmin -     / 0.524 / 0.533 / 0.530
+   2.5 C  N = 100/150/200/300/350/400: 8.4e5 / 9.5e5 / 1.05e6 / 8.0e5 / 3.7e5 / 2.4e5, Rmin 0.760/0.752/0.745/0.755/0.804/0.842
+   without viscosity: 20 C N=200/400: 3.12e4 / 2.39e4; 33 C: 406 / 521; 2.5 C: 6.65e5 (Rmin 0.777) / 9.87e5 (0.744)
+20 and 33 C are converged within 30 % at N=400. 2.5 C is not: the same vapour content gives Rmin between 0.74 and
+0.85 um and light between 2.4e5 and 1.05e6 depending on grid and on the viscous term (not on the artificial-viscosity
+coefficient: cq 1.5 -> 2.0 changes nothing).
+Diffusivity x1, N=400, no viscosity: 2.5 C 6.0e4 (Rmin 0.797), 20 C 1.22e3, 33 C 72; vapour 3.4 / 7.6 / 13.3 %.
+
+Summary (N=400, alpha = 1):        2.5 C              20 C       33 C
+   diffusivity x1                  ~6e4 (x2-3)        1.2e3      72
+   diffusivity x2                  2.4e5 - 1.05e6     2.3e4      510
+   experiment                      4.4e6              5.3e5      1.2e4

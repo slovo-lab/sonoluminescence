@@ -4,7 +4,8 @@
 
 Environment: STRETCH (wall clustering of the grid, default 1.0), PWX=1 (wall pressure extrapolated
 to the interface), CFL, CL, CQ, LEAD_NS (start before the profile collapse, default 30),
-R0_UM / PA_ATM (override the case), D_SCALE (vapour diffusivity factor), NATIVE=0 (light on the 40-shell profile grid, as before v0.19).
+FAST=0 (no kinetic wall-flux limit and viscosity cap, as before v0.22), ALPHA (accommodation
+coefficient), R0_UM / PA_ATM (override the case), D_SCALE (vapour diffusivity factor), NATIVE=0 (light on the 40-shell profile grid, as before v0.19).
 
 Each call integrates for at most budget_s seconds, then saves a checkpoint jobs/<name>.pkl.
 When the collapse window has been passed, the light is computed on the solver's own grid
@@ -53,6 +54,7 @@ else:
                  rho_l=c.get("rho_l"), c_l=c["c_l"], wall_q=wall_q, table=table, visc=visc, econd=econd,
                  cfl=float(env("CFL", "0.3")), cl=float(env("CL", "0.25")), cq=float(env("CQ", "1.5")))
     b.pwx = env("PWX") == "1"
+    b.fast = env("FAST", "1") == "1"; b.alpha = float(env("ALPHA", "1.0"))
     b.wall_dt_frac = float(env("WALLDT", "0.3"))
     hist, frames, k = [], [], 0
     store_t = np.arange(tm_p - 3 * window, tm_p + 3 * window, dt_frame)
@@ -80,10 +82,15 @@ if b.t < store_t[-1] or time.time() - t_start > 5:      # the light is computed 
 
 # ---------------------------------------------------------------- finished: light
 res = profile_run()
-a_p = P.analyse(res)
+light_h = N < 300 and env("HOMO", "1") == "1"       # homobaric light (skipped for the largest grids: time)
+a_p = P.analyse(res, emission=light_h)
+if not light_h:
+    a_p.update(photons=float("nan"), Tc=float("nan"))
 Rs = np.array([f["R"] for f in frames]); ts = np.array([f["t"] for f in frames])
 i0 = Rs.argmin()
-sel = np.where(np.abs(ts - ts[i0]) <= 0.3e-9 + 1e-15)[0]      # the flash lasts ~30 ps
+sel = np.where(np.abs(ts - ts[i0]) <= 0.3e-9 + 1e-15)[0]
+if N >= 300:
+    sel = sel[::2]                                  # 3 ps sampling      # the flash lasts ~30 ps
 fr = [frames[i] for i in sel]
 tf = ts[sel]
 s = b.s
@@ -146,7 +153,7 @@ ia = int(np.searchsorted(H["t"], H["t"][im] - 1e-9))
 dE = (H["Eint"][im] + H["Ekin"][im]) - (H["Eint"][ia] + H["Ekin"][ia])
 dacc = {q: float(H["acc_" + q][im] - H["acc_" + q][ia]) for q in ("work", "heat", "enth")}
 result = dict(name=name, T=T, N=N, flags=flags, lead_ns=lead * 1e9, cfl=b.cfl, cl=b.cl, cq=b.cq, native=native,
-              stretch=env("STRETCH", "1.0"), pwx=b.pwx, d_scale=b.d_scale, wall_dt_frac=getattr(b, "wall_dt_frac", 0.3), R0=c["R0"], Pa_atm=c["Pa_atm"],
+              stretch=env("STRETCH", "1.0"), pwx=b.pwx, fast=getattr(b, "fast", False), alpha=getattr(b, "alpha", 1.0), d_scale=b.d_scale, wall_dt_frac=getattr(b, "wall_dt_frac", 0.3), R0=c["R0"], Pa_atm=c["Pa_atm"],
               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]),
                              Rmin=float(a_p["Rmin"]), ratio=float(a_p["Rmax"] / c["R0"])),
               compressible=dict(photons=float(a["photons"]), vap=float(a["vapour_frac"]), Tc=float(a["Tc"]),

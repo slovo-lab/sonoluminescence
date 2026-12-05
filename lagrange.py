@@ -77,6 +77,7 @@ class Bubble:
         self.t = t0
         self.R, self.U = R, U
         self.W = None; self.Udot_prev = 0.0
+        self.fast = False; self.alpha = 1.0       # v0.22: kinetic wall flux and viscosity cap
         self.pwx = False                          # extrapolate the wall pressure to the interface (v0.19)
         self.acc = dict(work=0.0, heat=0.0, enth=0.0, visc_wall=0.0)   # energy audit (v0.19)
 
@@ -162,6 +163,11 @@ class Bubble:
         if self.visc:
             # tau_rr = 4/3 mu (du/dr - u/r); argon mu = 2.27e-5 Pa s at 300 K, ~T^0.7 (consistent with KAPPA_G)
             mu = 2.27e-5 * (self.T / T_REF) ** 0.7
+            if self.fast:
+                # cells thinner than the mean free path (cell Reynolds number rho c dr / mu < 1) would
+                # make the explicit viscous step the smallest one; the continuum stress is not valid
+                # there anyway, so the viscosity is capped at the value that keeps the step (v0.22)
+                mu = np.minimum(mu, 0.2 * rho * dr**2 / (4 / 3 * dt))
             ub = 0.5 * (u[1:] + u[:-1]); ub[-1] = 0.5 * (u[-2] + u_gw)
             Dj = du / dr - ub / rc
             tau = 4 / 3 * mu * Dj
@@ -254,6 +260,13 @@ class Bubble:
         # wall: total vapour flux = diffusive flux / (1 - x) (Stefan flow; argon does not cross)
         xw = min(self.pv / p[-1], 0.999)
         gf[N] = gf[N] / (1 - xw)
+        if self.fast:
+            # kinetic (Hertz-Knudsen) limit of the wall flux, accommodation coefficient alpha, in
+            # series with diffusion across the half cell: the diffusive conductance of a cell thinner
+            # than the mean free path exceeds what molecules can carry (v0.22)
+            vbar = np.sqrt(8 * kB * self.T[-1] / (np.pi * P.M_W))
+            g_kin = self.alpha * area[N] * (Nt[-1] / V[-1]) * vbar / 4
+            gf[N] = 1 / (1 / gf[N] + 1 / g_kin)
         # the wall cell must not exchange more than a fraction of its content per step
         self.dt_wall = getattr(self, "wall_dt_frac", 0.3) * Nt[-1] / gf[N]
         # --- heat, implicit; wall at Tw
