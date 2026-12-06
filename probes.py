@@ -2,6 +2,7 @@
   python probes.py bench      vapour at collapse for the Storey-Szeri / Yuan case (Ar, 4.5 um, 1.2 bar, 26.5 kHz, 298 K)
   python probes.py bounce     afterbounces against vapour diffusivity (20 C case)
   python probes.py ipd        light against an extra fractional lowering of all ionisation potentials
+  python probes.py dh         Stewart-Pyatt against Debye-Hueckel (transition) lowering
 """
 import sys, json
 import numpy as np
@@ -43,3 +44,14 @@ elif what == "ipd":
                           fwhm_uv_ps=float(a["fwhm_uv"] * 1e12), fwhm_red_ps=float(a["fwhm_red"] * 1e12),
                           tau=float(np.max(a["tau"])) if "tau" in a else None, ne=float(a.get("ne_centre", 0)))
         print(json.dumps(dict(ip_lowered_by=frac, **out)), flush=True)
+if what == "dh":
+    runs = {T: P.run(f=26.5e3, cycles=2, **W[T]) for T in ("2.5", "20", "33")}
+    for model in ("sp", "dh"):
+        vapor.IP_MODEL = model
+        out = {}
+        for T, r in runs.items():
+            a = P.analyse(r)
+            out[T] = dict(photons=float(a["photons"]), Tc=float(a["Tc"]), T_colour=float(a["T_colour"]),
+                          fwhm_uv_ps=float(a["fwhm_uv"] * 1e12), fwhm_red_ps=float(a["fwhm_red"] * 1e12),
+                          ne=float(a.get("ne_centre", 0)))
+        print(json.dumps(dict(model=model, **out)), flush=True)

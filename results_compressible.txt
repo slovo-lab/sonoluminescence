@@ -164,3 +164,21 @@ Direction 3, extra fractional lowering of all ionisation potentials (Ar, H, O), 
      50 %                   -           2.7e5      3.8e4     FWHM 195/162, 69/58 ps; energy defect 1.7-3 %
    experiment               4.4e6       5.3e5      1.2e4
    model/experiment at 40 %: 0.42 / 0.16 / 1.0
+
+Step 14 (v0.24): is the 40 % lowering physical?
+Independent constraints on a lowering driven by the neutral density:
+ - liquid argon (2.1e28 m^-3): ionisation threshold lowered by 1.9 eV (12 %), the value the model already uses;
+ - dim argon bubble in sulfuric acid (Flannigan et al. 2006): n_e 3.8e17 cm^-3 at 10,000 K and 1.0-1.2e21 cm^-3. Saha gives
+   this n_e with an effective ionisation energy of 16.5 eV (14.7-18.3 eV for T = 9,000-11,000 K): no lowering needed.
+   A 40 % lowering would give 38 times more electrons; an ion-sphere lowering on the atom spacing (3.6 eV) 8 times more.
+ => a fixed-fraction or atom-spacing lowering of the required size is excluded by data.
+Charge-driven lowering: Stewart-Pyatt (model default) has a single weakly ionised solution everywhere (1.7-2.7 eV at 12-16 kK,
+   1e28 m^-3). Debye-Hueckel lowering capped at the ion-sphere value for full ionisation (vapor.IP_MODEL = "dh") has a
+   transition: at 1e28 m^-3 the weakly ionised solution disappears near 14.5 kK (alpha 0.02 -> 0.13); at the acid density
+   (1.1e27) there is no transition and n_e stays at the measured level.
+Photons with the Debye-Hueckel transition:           2.5 C      20 C      33 C
+   uniform pressure (Stewart-Pyatt: 1.9e6/1.1e4/45)  3.8e6      1.6e4     48
+   compressible N=200 (Stewart-Pyatt ~6e4/1.2e3/72)  4.4e5      4.1e3     174     FWHM (UV) 73 / 11 / 3 ps
+   experiment                                        4.4e6      5.3e5     1.2e4
+ => the transition helps where the gas is hot (x2-7) and leaves warm water 70-130 times too dim; the extra light at
+    20 and 33 C comes from the unconverged shock-focus spike.

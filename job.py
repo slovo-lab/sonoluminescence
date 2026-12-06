@@ -26,6 +26,10 @@ if IP_FRAC:
     for _s in list(vapor.E_I):
         vapor.E_I[_s] *= 1 - IP_FRAC
     ET.FILE = ET.FILE.replace(".npz", "_ip%g.npz" % IP_FRAC)
+IP_MODEL = os.environ.get("IP_MODEL", "sp")          # "dh": Debye-Hueckel lowering with transition (step 14)
+if IP_MODEL != "sp":
+    vapor.IP_MODEL = IP_MODEL
+    ET.FILE = ET.FILE.replace(".npz", "_%s.npz" % IP_MODEL)
 name, T, N = sys.argv[1], sys.argv[2], int(sys.argv[3])
 flags = sys.argv[4] if len(sys.argv) > 4 else "1111"          # table econd visc wall_q
 budget = float(sys.argv[5]) if len(sys.argv) > 5 else 160.0
@@ -159,7 +163,7 @@ im = H["R"].argmin()
 ia = int(np.searchsorted(H["t"], H["t"][im] - 1e-9))
 dE = (H["Eint"][im] + H["Ekin"][im]) - (H["Eint"][ia] + H["Ekin"][ia])
 dacc = {q: float(H["acc_" + q][im] - H["acc_" + q][ia]) for q in ("work", "heat", "enth")}
-result = dict(name=name, T=T, N=N, flags=flags, ip_frac=IP_FRAC, lead_ns=lead * 1e9, cfl=b.cfl, cl=b.cl, cq=b.cq, native=native,
+result = dict(name=name, T=T, N=N, flags=flags, ip_frac=IP_FRAC, ip_model=IP_MODEL, lead_ns=lead * 1e9, cfl=b.cfl, cl=b.cl, cq=b.cq, native=native,
               stretch=env("STRETCH", "1.0"), pwx=b.pwx, fast=getattr(b, "fast", False), alpha=getattr(b, "alpha", 1.0), d_scale=b.d_scale, wall_dt_frac=getattr(b, "wall_dt_frac", 0.3), R0=c["R0"], Pa_atm=c["Pa_atm"],
               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]),
                              Rmin=float(a_p["Rmin"]), ratio=float(a_p["Rmax"] / c["R0"])),

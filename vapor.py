@@ -122,10 +122,57 @@ def dissociation(T, nw, eta=None):
     return 0.5 * (lo + hi)
 
 
+IP_MODEL = "sp"      # "sp": Stewart-Pyatt (default); "dh": Debye-Hueckel up to the ion-sphere limit (v0.24)
+
+
+def _ion_state_dh(T, n_ar, n_h, n_o, n_all, base, nscan=160):
+    """Saha balance with a Debye-Hueckel lowering e^2/(4 pi eps0 lambda_D), capped at the ion-sphere
+    value for full ionisation, 1.5 e^2/(4 pi eps0 r) with r from the heavy-particle density.
+    Unlike Stewart-Pyatt, this feedback can remove the weakly ionised solution above a threshold
+    (the transition proposed by Kappus et al.).  The lowest root in n_e is returned: the gas
+    stays weakly ionised for as long as that solution exists."""
+    T, n_ar, n_h, n_o, n_all, base = np.broadcast_arrays(*(np.asarray(a, float) for a in (T, n_ar, n_h, n_o, n_all, base)))
+    shape = T.shape
+    T, n_ar, n_h, n_o, n_all, base = (a.ravel() for a in (T, n_ar, n_h, n_o, n_all, base))
+    dens = {"Ar": n_ar, "H": n_h, "O": n_o}
+    ntot = np.maximum(n_ar + n_h + n_o, 1.0)
+    cap = np.minimum(1.5 * e2 * (4 * np.pi * np.maximum(n_all, 1.0) / 3) ** (1 / 3), 12 * qe)
+    qt = _q_trans(me, T)
+
+    def resid(lne):
+        ne = np.exp(lne)
+        lamD = np.sqrt(eps0 * kB * T / (2 * qe**2 * ne))
+        dE = np.minimum(base + np.minimum(e2 / lamD, cap), 12 * qe)
+        S = {s: G_I[s] * qt * np.exp(-(E_I[s] - dE) / (kB * T)) for s in dens}
+        return sum(dens[s] * S[s] / (ne + S[s]) for s in dens) - ne, dE, S
+
+    grid = np.linspace(0.0, 1.0, nscan)
+    lo_l = np.full_like(T, np.log(1e10)); span = np.log(ntot) - lo_l
+    lo = lo_l.copy(); hi = lo_l + span; found = np.zeros(T.shape, bool)
+    prev = lo_l.copy()
+    for g in grid[1:]:
+        cur = lo_l + g * span
+        F = resid(cur)[0]
+        hit = (~found) & (F <= 0)
+        lo = np.where(hit, prev, lo); hi = np.where(hit, cur, hi); found |= hit
+        prev = cur
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        F = resid(mid)[0]
+        lo = np.where(F > 0, mid, lo); hi = np.where(F > 0, hi, mid)
+    lne = 0.5 * (lo + hi)
+    _, dE, S = resid(lne)
+    ne = np.exp(lne)
+    ions = {s: (dens[s] * S[s] / (ne + S[s])).reshape(shape) for s in dens}
+    return ne.reshape(shape), dE.reshape(shape), ions
+
+
 def ion_state(T, n_ar, n_h, n_o, n_all, chemistry=True, lowering=True):
     """Electron density and lowering dE for a mixture of Ar, H and O (all per m^3)."""
     T = np.asarray(T, float)
     base = DE_LIQ * n_all / N_LIQ if lowering else np.zeros_like(T)
+    if lowering and IP_MODEL == "dh":
+        return _ion_state_dh(T, n_ar, n_h, n_o, n_all, base)
     dE = base
     ne = np.full_like(T, 1.0)
     dens = {"Ar": n_ar, "H": n_h, "O": n_o}
