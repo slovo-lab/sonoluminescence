@@ -1,0 +1,184 @@
+Issue #17, step 3: fully compressible interior (lagrange.py, v0.14) against the homobaric model (profile.py).
+Start of the compressible run: 200 ns before collapse (gas Mach ~0.1), fields taken from profile.py.
+Same EOS, transport, wall conditions; light from profile.analyse on the compressible fields. d_scale = 1.
+
+Verification, Noh spherical converging shock (gamma 5/3, t = 0.6):
+  N = 100 / 200 / 400: post-shock density 51.6 / 58.8 / 63.1 (exact 64); shock radius 0.214 / 0.206 / 0.200 (exact 0.200);
+  pre-shock density error 2.4e-4 / 6.1e-5 / 1.5e-5.  Usual wall heating at the centre (first cells).
+Consistency: 10 ns before collapse the two models agree (vapour 0.0955 vs 0.096; centre 787 vs 831 K).
+
+                     photons                                vapour at collapse     Rmin, um
+                     homobaric   compressible N=50/100/200  homob.  compr.         homob. compr.(N=100)
+2.5 C (1.40 atm)     1.93e6      7.6e5 / 3.5e5 / -          3.21 %  2.98 %          0.71   0.81
+20 C  (1.30 atm)     1.08e4      5.7e4 / 6.2e4 / 6.4e4      7.05 %  6.72 %          0.59   0.56
+33 C  (1.24 atm)     45          230 / 734 / -              12.2 %  11.8 %          0.51   0.49
+experiment           4.4e6 / 5.3e5 / 1.2e4
+
+Centre temperature spike (dynamic, before chemistry/ionisation) at 20 C: 22 / 60 / 133 kK for N = 50/100/200 -
+the converging-shock singularity, confined to a vanishing volume; the photon count converges (5.7/6.2/6.4e4).
+Ratios (N=100): 2.5/20 C = 5.6 (homobaric 177, experiment 8.3); 20/33 C = 84 (homobaric 240, experiment 44).
+Not converged in N at 2.5 and 33 C (factor 2-3); Rmin depends on N at 2.5 C -> the wall pressure (p + q of the
+wall cell) feeds artificial viscosity into the Keller-Miksis equation. To be fixed before conclusions.
+
+Step 4 (v0.15): dissociation and ionisation in the dynamical EOS (eos_table.py), wall pressure test.
+2.5 C, wall pressure without artificial viscosity (WALLQ=0), cold EOS: N=50 2.57e6, N=100 9.1e5 (with q: 7.6e5 / 3.5e5).
+Table EOS (dissociation + ionisation in the dynamics), wall pressure with q:
+                     N=50       N=100      ratio N100/N50   Rmin N50/N100 (um)   peak T (real) N50/N100
+2.5 C                3.9e5      1.4e5      0.36              0.715 / 0.783         36 / 121 kK
+20 C                 2.55e4     2.84e4     1.11              0.532 / 0.531         30 / 60 kK
+33 C                 314        1143       3.6               0.468 / 0.467         17 / 40 kK
+Only 20 C approaches convergence. At 2.5 and 33 C the light follows the converging-shock focus, whose peak
+temperature keeps rising with resolution; at 2.5 C the reflected shock also changes Rmin.
+
+Step 5 (v0.16): electron heat conduction (eos_table.kappa_e), Navier-Stokes viscosity, gas-side interface
+velocity in the wall cell (condensation/Stefan velocity; fixes a spurious viscous and artificial-viscosity
+stress in the wall cell that changed the vapour content by up to 40 %), start 30 ns before collapse,
+resumable runs (job.py) on a 4-core machine.
+Viscosity bug check, 20 C, N=50, vapour at -150 ns: no viscosity 0.4599, viscosity 0.4623 (before the fix: 0.5201).
+
+Full physics (table EOS, electron conduction, viscosity, wall q), photons:
+            N=50      N=100     N=150     N=200     Rmin N50/100/150/200 (um)
+2.5 C       3.0e5     1.02e5    -         1.04e5    0.725 / 0.827 / - / 0.800
+20 C        2.3e4     2.5e4     4.2e3     1.9e3     0.533 / 0.532 / 0.592 / 0.623
+33 C        -         350       -         544       - / 0.467 / - / 0.467
+Earlier (electron conduction, no viscosity, before the wall-cell fix), 20 C with wall q: N=50/100/200/400 =
+2.3e4 / 5.6e3 / 3.0e3 / 1.2e3, Rmin 0.534 / 0.587 / 0.624 / 0.691.
+20 C: R(t) identical down to 1 ns before collapse; the runs separate during the last ~0.5 ns (finer grid ->
+slower final collapse, larger Rmin). Cause not identified.
+
+Step 6 (v0.17): search for the 20 C non-convergence.
+- CFL 0.3 -> 0.1 at N=100: 2.5e4 -> 2.7e4 photons, Rmin unchanged (0.532): not the time step.
+- Global remap disabled in the last 3 ns at N=100: Rmin 0.532 -> 0.603. The global remap changed the kinetic
+  energy of the collapsing gas; replaced by an outer-region remap (smallest uncompressed group of wall cells).
+- With the new remap, full physics, 20 C:  N = 50/100/200: photons 2.46e4 / 4.7e3 / 2.1e3, Rmin 0.532/0.594/0.655;
+  2.5 C: N = 100/200: 1.01e5 / 6.8e4, Rmin 0.811 / 0.885;  33 C N=100: 386.
+- Field snapshots at -0.5, -0.3, -0.2, -0.1 ns (N = 50/100/200) agree within 1-3 % in R, mean pressure, T and n
+  profiles: the runs separate only in the last ~0.1 ns, when the converging compression steepens into shocks.
+- Without artificial viscosity in the wall pressure (gas-side interface velocity kept): Rmin 0.532/0.543/0.560,
+  photons 2.7e4 / 1.2e4 / 3.8e3 for N = 50/100/200.
+Conclusion: the remaining grid dependence lives in the last 0.1 ns and in the shock treatment (artificial
+viscosity), both at the wall and at the centre.
+
+Step 7 (v0.18): audit.
+Bug: sound speed of the hard-core gas was sqrt(gamma p/rho)/(1-nb) instead of sqrt(gamma p/(rho (1-nb))):
+c (and the linear artificial viscosity) too large by up to x2 in the densest state. Fixed.
+20 C, full physics, after the fix:   N = 50 / 100 / 200: photons 6.5e3 / 2.05e3 / 1.02e3, Rmin 0.568 / 0.589 / 0.601 um
+(before: 2.46e4 / 4.7e3 / 2.1e3, Rmin 0.532 / 0.594 / 0.655). Rmin now converges (differences 0.021, 0.012).
+Linear viscosity coefficient at N=100: cl = 0.1 / 0.25 / 0.5 -> photons 2.6e3 / 2.05e3 / 1.9e3, Rmin 0.576 / 0.589 / 0.613.
+2.5 C, N=100: 1.5e5 photons, Rmin 0.762.
+The photon count still falls with N (x3.2, x2.0 per doubling); a geometric extrapolation gives a few hundred
+photons at 20 C, i.e. ~20x below the homobaric model (1.1e4) and ~1000x below experiment (5.3e5).
+
+Step 8 (v0.19): the audit items in order. 20 C unless stated; photons 200-800 nm; full physics = flags 1111.
+1. Light on the solver's own grid (conservative remap, one ray per shell, frames every 1.5 ps) instead of 40 shells:
+   N=50: 6.53e3 (was 6.49e3); N=100: 2.06e3 (2.08e3).  Not the cause.
+2. Grid clustered at the wall (stretch 1.5; a free-volume time-step limit was needed for the dense cold layer
+   that forms at the wall):          N = 50 / 100 / 200
+   20 C   photons 3.1e3 / 1.46e3 / 1.01e3     Rmin 0.600 / 0.600 / 0.598 um   (uniform: 6.5e3/2.1e3/1.0e3, 0.568/0.589/0.601)
+   2.5 C  photons 2.0e5 / 1.8e5 / 2.6e5       Rmin 0.743 / 0.751 / 0.738
+   33 C   photons 110 / 43 / 67               Rmin 0.500 / 0.522 / 0.547
+   stretch 2.0, 20 C: N = 50 / 100: 1.0e3 / 8.7e2, Rmin 0.646 / 0.616.
+   At N=200 a ~3 ps spike from the converging-shock focus (peak T > 1e5 K) appears on top of the ~30 ps flash.
+3. Wall pressure extrapolated to the interface (PWX=1): unstable with the lagged acceleration; dropped. The
+   wall-clustered grid reduces the same error by the cell-size ratio.
+4. Energy audit, last nanosecond before Rmin: |d(Eint+Ekin) - work - heat - enthalpy| / dE = 0.15-0.55 %;
+   heat lost to the wall = 3 % of the compression work.
+5. Ablation, N=100, stretch 1.5: homobaric model 1.08e4 (Rmin 0.592)
+   compressible, cold EOS (chemistry/ionisation post hoc as in the homobaric model)   3.5e3   Rmin 0.650
+   + dissociation/ionisation in the dynamics, viscosity (no electron conduction)        1.3e3   0.636
+   + electron conduction (full)                                                         1.46e3  0.600
+   full without viscosity                                                               1.15e3  0.610
+   cold EOS without artificial viscosity in the wall pressure                           4.0e3   0.630
+6. Expansion ratio matched by R0 at fixed P_a (homobaric): 20 C: even R0 = 1.95 um gives 12.8 < 13.5, photons 5.7e3;
+   33 C: R0 = 2.84 um gives 10.5, photons 40.  Dimmer than the nominal inputs: this route is closed.
+
+Best current values (stretch 1.5, N = 100-200):  2.5 C ~2e5 (+-30 %), 20 C ~1e3 (x1.5), 33 C ~60 (x1.6).
+Experiment: 4.4e6 / 5.3e5 / 1.2e4.  Homobaric: 1.9e6 / 1.1e4 / 45.
+
+Step 9 (v0.20): the two surviving tests in the compressible model (full physics, N=100, stretch 1.5).
+A. Drive matched to the measured expansion ratio (homobaric matching; the ratio is set by the slow phase):
+   20 C: P_a 1.30 -> 1.42 atm (ratio 13.5): photons 1.46e3 -> 676, vapour at collapse 6.8 % -> 10.6 %.
+   (2.5 C would need 1.575 atm for ratio 15; homobaric photons 1.9e6 -> 6.4e6.)
+   In the compressible model a stronger drive brings more vapour and less light at 20 C: route closed.
+B. Vapour diffusivity factor:        2.5 C               20 C                33 C
+   x1      photons (vapour)      ~2e5   (3.1 %)      ~1e3   (6.8 %)      ~60    (11.8 %)
+   x2                            9.2e5  (1.1 %)      6.35e4 (2.6 %)      4.6e3  (4.7 %)
+   x3                            -                   1.98e5 (1.35 %)     -
+   x4                            1.32e6 (0.33 %)     3.9e5  (0.81 %)     1.01e5 (1.5 %)
+   experiment                    4.4e6               5.3e5               1.2e4
+   model / experiment at x2:     0.21                0.12                0.38
+   Flash width (FWHM, 300-400 nm / 590-650 nm), x2: 2.5 C ~400 ps, 20 C 67/72 ps, 33 C 31/34 ps - the same
+   in the UV and in the red.
+   No single factor fits all three points; x2-x2.5 puts all three within a factor 3-8 below experiment with the
+   measured ordering and roughly the measured ratios (2.5/20: 14.5 vs 8.3; 20/33: 13.8 vs 44).
+   At 2.5 C the light saturates (vapour-free ceiling ~1.3e6): the remaining x3.3 there is not vapour.
+
+Step 10 (v0.21): grid check of the x2 row and attachment emission (H-, O- radiative attachment).
+Wall-exchange time-step fraction raised 0.3 -> 1.5 for speed (N=100, 20 C, x2: 6.35e4 -> 6.95e4, Rmin 0.664 -> 0.652).
+Vapour diffusivity x2:      N=100                 N=200               N200/N100
+   2.5 C                    9.2e5                 1.13e6              1.23
+   20 C                     6.35e4 - 6.95e4       3.16e4              0.45 - 0.50
+   33 C                     3.97e3 - 4.6e3        2.09e3              0.45 - 0.53
+Attachment on (N=100): 20 C x1.37 (6.95e4 -> 9.51e4); 33 C x2.46 (3.97e3 -> 9.78e3). Flash widths unchanged (73/76, 34/39 ps).
+Best estimate at x2 (N=200 times the attachment factor): 2.5 C >= 1.1e6, 20 C 4.3e4, 33 C 5.1e3;
+model / experiment: 0.26 / 0.08 / 0.43.  Not converged at 20 and 33 C (factor 2 per doubling).
+
+Step 11 (v0.22): faster solver.
+Two explicit time-step limits were set by cells thinner than the mean free path. Both replaced by the physics that
+applies there: (a) the vapour flux at the wall is limited by the kinetic (Hertz-Knudsen) flux, accommodation
+coefficient alpha = 1, in series with diffusion; (b) the viscosity is capped where the cell Reynolds number < 1.
+Time step is now the acoustic one: N=400 runs in ~2.5 min on 4 cores (was ~1 h).
+The kinetic limit is a change of physics: it traps more vapour (20 C, diffusivity x2: 2.6 % -> 3.45 %; 33 C: 4.7 -> 6.5 %).
+
+Grid convergence, diffusivity x2, full physics:   N = 50 / 100 / 200 / 400
+   20 C   8.15e4 / 3.79e4 / 2.70e4 / 2.27e4        Rmin 0.614 / 0.644 / 0.621 / 0.627
+   33 C   -      / 1.27e3 / 477    / 498           Rmin -     / 0.524 / 0.533 / 0.530
+   2.5 C  N = 100/150/200/300/350/400: 8.4e5 / 9.5e5 / 1.05e6 / 8.0e5 / 3.7e5 / 2.4e5, Rmin 0.760/0.752/0.745/0.755/0.804/0.842
+   without viscosity: 20 C N=200/400: 3.12e4 / 2.39e4; 33 C: 406 / 521; 2.5 C: 6.65e5 (Rmin 0.777) / 9.87e5 (0.744)
+20 and 33 C are converged within 30 % at N=400. 2.5 C is not: the same vapour content gives Rmin between 0.74 and
+0.85 um and light between 2.4e5 and 1.05e6 depending on grid and on the viscous term (not on the artificial-viscosity
+coefficient: cq 1.5 -> 2.0 changes nothing).
+Diffusivity x1, N=400, no viscosity: 2.5 C 6.0e4 (Rmin 0.797), 20 C 1.22e3, 33 C 72; vapour 3.4 / 7.6 / 13.3 %.
+
+Summary (N=400, alpha = 1):        2.5 C              20 C       33 C
+   diffusivity x1                  ~6e4 (x2-3)        1.2e3      72
+   diffusivity x2                  2.4e5 - 1.05e6     2.3e4      510
+   experiment                      4.4e6              5.3e5      1.2e4
+
+Step 13 (v0.23): literature first, then three probes (probes.py; compressible runs with IP_FRAC).
+Benchmark (uniform-pressure model): Ar, R0 4.5 um, 1.2 bar, 26.5 kHz, 298 K: vapour at collapse 5.5 % (N = 40 and 80).
+   Published for the same case: 7.7 mol% (Yuan 2005, Hertz-Knudsen wall), 14 % (Storey & Szeri, as quoted by Yuan).
+Direction 1, afterbounces as a vapour gauge (20 C, uniform pressure): diffusivity x0.5 / 1 / 2 / 4 -> vapour at collapse
+   15.1 / 7.1 / 2.8 / 0.9 %; first rebound radius 10.12 / 9.97 / 9.90 / 9.88 um; its time 0.738 / 0.727 / 0.722 / 0.721 us.
+   A 16-fold change of vapour moves the rebound by 2.4 %: not usable as a gauge. Closed.
+Direction 3, extra fractional lowering of all ionisation potentials (Ar, H, O), nominal transport.
+   Uniform pressure:        2.5 C       20 C       33 C
+     0 %                    1.9e6       1.1e4      45
+     25 %                   4.6e6       1.3e5      1.8e3
+     50 %                   3.3e6       8.7e5      2.8e5     (optically thick, widths 200-800 ps)
+     75 %                   8.6e4       4.5e4      2.3e4     (opaque, colour temperature 3100 K)
+   Compressible, N=200, stretch 1.5, no viscosity, alpha=1, ionisation energy in the dynamics:
+     0 % (N=400)            ~6e4        1.2e3      72
+     25 %                   8.7e5       1.06e4     7.0e2
+     40 %                   1.85e6      8.7e4      1.22e4    FWHM UV/red: 298/306, 63/61, 34/34 ps
+     50 %                   -           2.7e5      3.8e4     FWHM 195/162, 69/58 ps; energy defect 1.7-3 %
+   experiment               4.4e6       5.3e5      1.2e4
+   model/experiment at 40 %: 0.42 / 0.16 / 1.0
+
+Step 14 (v0.24): is the 40 % lowering physical?
+Independent constraints on a lowering driven by the neutral density:
+ - liquid argon (2.1e28 m^-3): ionisation threshold lowered by 1.9 eV (12 %), the value the model already uses;
+ - dim argon bubble in sulfuric acid (Flannigan et al. 2006): n_e 3.8e17 cm^-3 at 10,000 K and 1.0-1.2e21 cm^-3. Saha gives
+   this n_e with an effective ionisation energy of 16.5 eV (14.7-18.3 eV for T = 9,000-11,000 K): no lowering needed.
+   A 40 % lowering would give 38 times more electrons; an ion-sphere lowering on the atom spacing (3.6 eV) 8 times more.
+ => a fixed-fraction or atom-spacing lowering of the required size is excluded by data.
+Charge-driven lowering: Stewart-Pyatt (model default) has a single weakly ionised solution everywhere (1.7-2.7 eV at 12-16 kK,
+   1e28 m^-3). Debye-Hueckel lowering capped at the ion-sphere value for full ionisation (vapor.IP_MODEL = "dh") has a
+   transition: at 1e28 m^-3 the weakly ionised solution disappears near 14.5 kK (alpha 0.02 -> 0.13); at the acid density
+   (1.1e27) there is no transition and n_e stays at the measured level.
+Photons with the Debye-Hueckel transition:           2.5 C      20 C      33 C
+   uniform pressure (Stewart-Pyatt: 1.9e6/1.1e4/45)  3.8e6      1.6e4     48
+   compressible N=200 (Stewart-Pyatt ~6e4/1.2e3/72)  4.4e5      4.1e3     174     FWHM (UV) 73 / 11 / 3 ps
+   experiment                                        4.4e6      5.3e5     1.2e4
+ => the transition helps where the gas is hot (x2-7) and leaves warm water 70-130 times too dim; the extra light at
+    20 and 33 C comes from the unconverged shock-focus spike.

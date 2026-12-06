@@ -1,5 +1,7 @@
 # sonoluminescence
 
+> **Status (6 December 2026): project closed.** The work ended with a quantified negative result: with published inputs, equilibrium thermal emission is two to three orders of magnitude too dim in warm water. Final state: branch `water-temperature`, draft `paper/preprint2.en.md`, record of every step and every withdrawn claim in issue #17. The code is left as is and is not maintained.
+
 An open, minimal numerical model of single-bubble sonoluminescence (SBSL), checked against published measurements. The aim is to find where the standard picture breaks, and to test corrections one at a time.
 
 *Русская версия: [README.ru.md](README.ru.md)*

@@ -16,7 +16,7 @@ from scipy.integrate import solve_ivp
 import sbsl
 import vapor
 from sbsl import kB, h_pl, c0, qe, e2, rho, cw, P0, planck, kappa_en_per_pair
-from vapor import (B_AR, D0_DIFF, N_REF, KAPPA_G, THETA_V, D_ATOM, E_I, e_w, dissociation,
+from vapor import (_q_diatom, _q_trans, THETA_R, AMU, B_AR, D0_DIFF, N_REF, KAPPA_G, THETA_V, D_ATOM, E_I, e_w, dissociation,
                    ion_state)
 
 T_REF = 300.0
@@ -27,6 +27,9 @@ def c_w_vec(T):
     return kB * (3 + np.sum(th**2 * np.exp(th) / np.expm1(th) ** 2, axis=-1))
 
 
+M_W, M_AR = 18.015 * 1.66054e-27, 39.948 * 1.66054e-27
+
+
 def grid(N=64, stretch=3.0):
     """Nodes in y = r/R, clustered towards the wall (y = 1)."""
     s = np.linspace(0, 1, N + 1)
@@ -34,7 +37,11 @@ def grid(N=64, stretch=3.0):
 
 
 def run(R0=4.5e-6, Pa_atm=1.3, f=26.5e3, cycles=2, pv=2337.0, Tw=293.15, mu_w=1.0e-3,
-        sigma_w=0.0725, N=40, rtol=1e-5, d_scale=1.0, k_scale=1.0, rho_l=rho, c_l=cw):
+        sigma_w=0.0725, N=40, rtol=1e-5, d_scale=1.0, k_scale=1.0, rho_l=rho, c_l=cw,
+        pdiff=False, alpha_T=0.0, d_exp=0.7):
+    """pdiff: add pressure diffusion of vapour in the pressure gradient of the homologous
+    flow, dp/dr = -rho r Rddot / R (v0.13).  alpha_T: thermal-diffusion factor of H2O in Ar
+    (alpha_T > 0 drives the vapour towards the hot centre)."""
     Pa = Pa_atm * 101325.0
     w = 2 * np.pi * f
     y = grid(N)
@@ -55,7 +62,7 @@ def run(R0=4.5e-6, Pa_atm=1.3, f=26.5e3, cycles=2, pv=2337.0, Tw=293.15, mu_w=1.
         kTb = kB * T / (kB * T + B_AR * p)
         n = p / (kB * T + B_AR * p)
         kap = k_scale * KAPPA_G * (T / T_REF) ** 0.7
-        nD = d_scale * D0_DIFF * N_REF * (T / Tw) ** 0.7
+        nD = d_scale * D0_DIFF * N_REF * (T / Tw) ** d_exp
         return cv, cp, kTb, n, kap, nD
 
     def rhs(t, s, diag=False):
@@ -101,20 +108,32 @@ def run(R0=4.5e-6, Pa_atm=1.3, f=26.5e3, cycles=2, pv=2337.0, Tw=293.15, mu_w=1.
         # vapour: conservative finite volumes.  Molecules cross face j (between nodes j and
         # j+1) by bulk flow relative to the moving face and by diffusion; a cell's vapour
         # content changes only by these face fluxes, so no vapour is created or lost inside.
+        Pac = -Pa * np.sin(w * t)
+        M = U / c_l
+        num = ((1 + M) * (p - P0 - Pac) / rho_l + R * dp / (rho_l * c_l)
+               - 4 * mu_w * U / (rho_l * R) - 2 * sigma_w / (rho_l * R) - 1.5 * U**2 * (1 - M / 3))
+        Udot = num / ((1 - M) * R)
+        if pdiff or alpha_T:
+            xf = 0.5 * (x[1:] + x[:-1])
+            mbar = xf * M_W + (1 - xf) * M_AR
+            extra = np.zeros(N)
+            if pdiff:
+                glnp = -(0.5 * (n[1:] + n[:-1]) * mbar) * (R * yf) * Udot / R / p
+                extra += xf * (1 - xf) * (M_AR - M_W) / mbar * glnp
+            if alpha_T:
+                Tf = 0.5 * (T[1:] + T[:-1])
+                extra -= alpha_T * xf * (1 - xf) * gT / Tf
+            Fx = Fx + rf2 * 0.5 * (nD[1:] + nD[:-1]) * extra
         nf = 0.5 * (n[1:] + n[:-1])
         F = nf * (r2u_f[:N] - rf2 * yf * U)                       # total molecules / (s 4pi)
         x_up = np.where(F > 0, x[:-1], x[1:])
         G = x_up * F - Fx                                         # vapour molecules / (s 4pi)
         dNv = np.concatenate([[0.0], G[:-1]]) - G
-        Pac = -Pa * np.sin(w * t)
-        M = U / c_l
-        num = ((1 + M) * (p - P0 - Pac) / rho_l + R * dp / (rho_l * c_l)
-               - 4 * mu_w * U / (rho_l * R) - 2 * sigma_w / (rho_l * R) - 1.5 * U**2 * (1 - M / 3))
         out = np.empty_like(s)
         if diag:
             return dict(F=F, G=G, dp=dp, p=p, n=n, x=x)
         out[:N] = dTdt[:N]; out[N:2 * N] = dNv
-        out[2 * N] = U; out[2 * N + 1] = num / ((1 - M) * R)
+        out[2 * N] = U; out[2 * N + 1] = Udot
         return out
 
     x0 = pv / p0
@@ -127,6 +146,43 @@ def run(R0=4.5e-6, Pa_atm=1.3, f=26.5e3, cycles=2, pv=2337.0, Tw=293.15, mu_w=1.
                     max_step=1 / f / 400, dense_output=True)
     return dict(sol=sol, y=y, vol_y=vol_y, N=N, f=f, R0=R0, Tw=Tw, pv=pv, Pa_atm=Pa_atm, c_l=c_l, nar=nar,
                 rhs=rhs)
+
+
+def _k_dissoc(T):
+    """H2O + M -> H + OH + M, m^3/s for M of unit efficiency: GRI-Mech 3.0 H + OH + M
+    (2.2e22 T^-2 cm^6 mol^-2 s^-1) times the equilibrium constant (partition functions)."""
+    qH = _q_trans(1.008 * AMU, T) * 2
+    rot = np.sqrt(np.pi * T**3 / np.prod(THETA_R)) / 2
+    vib = np.prod(1 / (-np.expm1(-THETA_V / T[..., None])), axis=-1)
+    lnK = (np.log(qH) + np.log(_q_diatom("OH", T)) - np.log(_q_trans(18.015 * AMU, T) * rot * vib)
+           - D_ATOM / (kB * T))
+    kr = 2.2e22 * T**-2.0 / 6.02214e23**2 * 1e-12
+    return kr * np.exp(lnK)
+
+
+def dissociation_kinetics(tf, T, x, n, hot, rate_scale=1.0):
+    """March the dissociated fraction xd(t, shell) through the analysis window.  At each step
+    the temperature consistent with the current xd (ionisation neglected here) sets the
+    equilibrium value and the relaxation time 1 / (k n_M)."""
+    xd = np.zeros_like(T)
+    cur = np.zeros(T.shape[1])
+    for i in range(len(tf)):
+        dt = tf[i] - tf[i - 1] if i else 0.0
+        Th, xh, nh = T[i], x[i], n[i]
+        free = 1 - nh * B_AR
+        budget = (1 - xh) * 1.5 * kB * Th + xh * e_w(Th)
+        lo = np.full_like(Th, 250.0); hi = Th + 1.0
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            E = (1 - xh) * 1.5 * kB * mid + xh * ((1 - cur) * e_w(mid) + cur * (4.5 * kB * mid + D_ATOM))
+            hi = np.where(E > budget, mid, hi); lo = np.where(E > budget, lo, mid)
+        Tq = 0.5 * (lo + hi)
+        xeq = dissociation(Tq, nh * xh / free)
+        eff = (1 - xh) * 0.38 + xh * 3.65
+        k = rate_scale * _k_dissoc(np.maximum(Tq, 300.0)) * eff * nh / free
+        cur = np.where(hot[i], xeq + (cur - xeq) * np.exp(-k * dt), cur)
+        xd[i] = cur
+    return xd
 
 
 def solve_p(T, Nv, R, vol_y, pv, nar, iters=40):
@@ -213,11 +269,20 @@ def collapse_time(res):
 
 
 def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, chemistry=True,
-            nray=32, emission=True, lowering=True, attachment=False, o_scale=1.0):
+            nray=32, emission=True, lowering=True, attachment=False, o_scale=1.0,
+            kinetics=False, rate_scale=1.0):
+    """kinetics (v0.13): the dissociated fraction relaxes towards equilibrium with the time
+    scale of H2O + M -> H + OH + M (GRI-Mech 3.0 recombination rate and detailed balance,
+    collision efficiencies Ar 0.38, H2O 3.65) instead of being in equilibrium at every instant.
+    rate_scale multiplies that rate."""
     N = res["N"]; vol_y = res["vol_y"]; y = res["y"]
-    tm, Rmax = collapse_time(res)
+    ext = "fields" in res                  # fields supplied by another solver (lagrange.py)
+    if ext:
+        tm, Rmax = res["tm"], res["Rmax"] if "Rmax" in res else collapse_time(res)[1]
+    else:
+        tm, Rmax = collapse_time(res)
     tf = np.linspace(tm - half, tm + half, npts)
-    R, U, p, T, x, n = unpack(res, tf)
+    R, U, p, T, x, n = res["fields"](tf) if ext else unpack(res, tf)
     Npart = n * vol_y[None, :] * R[:, None] ** 3          # particles per cell / (4 pi)
     im = R.argmin()
     out = dict(Rmax=Rmax, Rmin=R.min(), p_max=float(p.max()), n_centre=float(n[im, 0]), n_mean=float(Npart[im].sum() / (R[im] ** 3 / 3)),
@@ -225,11 +290,12 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
                Tc_dyn=T[:, 0].max(),
                Tavg_dyn=float(((Npart * T).sum(1) / Npart.sum(1)).max()))
     # conservation check over the whole run: argon number
-    tt = np.linspace(res["sol"].t[-1] - 1 / res["f"], res["sol"].t[-1], 2001)
-    R2, _, _, T2, x2, n2 = unpack(res, tt)
-    Nar = (n2 * (1 - x2) * vol_y[None, :]).sum(1) * R2**3
-    out["argon_drift"] = float(Nar.max() / Nar.min() - 1)
-    out["Umax"] = float(abs(res["sol"].sol(np.linspace(tm - 20e-9, tm + 1e-9, 4001))[2 * N + 1]).max())
+    if not ext:
+        tt = np.linspace(res["sol"].t[-1] - 1 / res["f"], res["sol"].t[-1], 2001)
+        R2, _, _, T2, x2, n2 = unpack(res, tt)
+        Nar = (n2 * (1 - x2) * vol_y[None, :]).sum(1) * R2**3
+        out["argon_drift"] = float(Nar.max() / Nar.min() - 1)
+    out["Umax"] = float(abs(U).max()) if ext else float(abs(res["sol"].sol(np.linspace(tm - 20e-9, tm + 1e-9, 4001))[2 * N + 1]).max())
     out["Mach"] = out["Umax"] / res.get("c_l", cw)
     if not emission:
         return out
@@ -244,8 +310,15 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
     budget = (1 - xh) * 1.5 * kB * Th + xh * e_w(Th)
     free = 1 - nh * B_AR
 
+    xfix = None
+    if chemistry and kinetics:
+        xfix = dissociation_kinetics(tf, T, x, n, hot, rate_scale)[hot]
+
     def state(Tq):
-        xd = dissociation(Tq, nh * xh / free) if chemistry else np.zeros_like(Tq)
+        if xfix is not None:
+            xd = xfix
+        else:
+            xd = dissociation(Tq, nh * xh / free) if chemistry else np.zeros_like(Tq)
         n_ar, n_h, n_o, n_m = nh * (1 - xh), 2 * xd * nh * xh, xd * nh * xh, (1 - xd) * nh * xh
         ne, dE, ions = ion_state(Tq, n_ar, n_h, n_o, n_ar + n_h + n_o + n_m, lowering=lowering)
         E = (1.5 * kB * Tq * ((1 - xh) + ne / nh) + xh * ((1 - xd) * e_w(Tq) + xd * (4.5 * kB * Tq + D_ATOM))
@@ -278,7 +351,7 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
     B = np.zeros_like(kap)
     B[hot] = planck(lam[None, :], Tq[:, None])
     # ---- ray tracing: shells bounded by faces; node N (wall half-cell) is cold, dropped
-    yf = 0.5 * (y[1:] + y[:-1])
+    yf = res["yf"] if "yf" in res else 0.5 * (y[1:] + y[:-1])   # outer faces of shells 0..N-1
     edges = np.concatenate([[0.0], yf[:-1]])            # inner edges of shells 0..N-1, outer = yf
     outer = yf                                          # outer radius of shell i (i = 0..N-1)
     pb = (np.arange(nray) + 0.5) / nray * outer[-1]     # impact parameters / R
