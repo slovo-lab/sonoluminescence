@@ -82,6 +82,16 @@ The measured expansion ratio R_max/R_0 is the most direct check of the inputs. T
 - Matching the larger set by the drive pressure requires 1.42 atm at 20 °C (2.4 standard uncertainties above the stated value). In the compressible model the light then *falls* from 1.5·10³ to 6.8·10² (100 cells), because the larger bubble carries in more vapour (6.8 → 10.6 %). The uniform-pressure model predicts a six-fold rise for the same change, the wrong sign.
 - Matching by a smaller ambient radius cannot reach 13.5 at 20 °C and reduces the light.
 
+### 4.5 Can a lowered ionisation potential close the gap?
+
+Experiments on xenon bubbles in sulfuric acid indicate an opaque, strongly ionised plasma and an ionisation potential lowered by at least 75 % [19]. We made three tests (compressible model, 200 cells, nominal transport).
+
+- *A fixed fractional lowering* of all ionisation potentials. At 40 % the model gives 1.9·10⁶, 8.7·10⁴ and 1.2·10⁴ photons (0.42, 0.16 and 1.0 of experiment) with flash widths of about 300, 62 and 34 ps, equal in the ultraviolet and the red. This is a fit, and independent data exclude it as a density-driven effect: the threshold of liquid argon at a higher density is lowered by only 12 %, and the electron density measured in a dim argon bubble in sulfuric acid [20] is reproduced by the Saha equation with no lowering at all (effective ionisation energy 16.5 eV, 14.7–18.3 eV over the temperature uncertainty), whereas a 40 % lowering would give 38 times more electrons.
+- *Stewart–Pyatt lowering* (the model default) has a single, weakly ionised solution at all states reached here.
+- *Debye–Hückel lowering capped at the ion-sphere value*, without free parameters, has a transition: at the collapse density in water the weakly ionised state disappears near 14,500 K, while at the density of the acid bubble nothing changes, in agreement with [20]. In the hydrodynamics this gives 4.4·10⁵, 4.1·10³ and 174 photons: seven times more at 2.5 °C, two to three times more at 20 and 33 °C, where the gain comes from the unconverged focus spike. A first-principles study has questioned such a transition for pure argon [21].
+
+In warm water most of the gas is at 8,000–10,000 K, below any ionisation transition. Lowering the ionisation potential within the limits set by independent data does not close the gap there.
+
 ## 5. Discussion
 
 1. *Negative result.* With published inputs, an equilibrium argon–vapour bubble emitting thermal continuum is two to three orders of magnitude too dim at 20 and 33 °C. Adding physics to the hydrodynamics made the gap larger, not smaller. This agrees with [17], where an optically thin model in a full hydrochemical simulation could approach measured spectra only with drive pressures of 1.55–2.0 atm, and suggested an optically thick core as a way out; we have not tested that.
@@ -108,7 +118,7 @@ The models, the numerical experiments and this text were produced by Claude (Ant
 
 ## References
 
-*Checked on 6 December 2026 against publisher pages, abstract databases or arXiv: 1–7, 12–18 (journal, volume, first page, year). Not checked in this pass: 9, 10 and the first page of 11.*
+*Checked on 6 December 2026 against publisher pages, abstract databases or arXiv: 1–7, 12–21 (journal, volume, first page, year). Not checked in this pass: 9, 10 and the first page of 11.*
 
 1. B. P. Barber, C. C. Wu, R. Löfstedt, P. H. Roberts, S. J. Putterman, Phys. Rev. Lett. 72, 1380 (1994).
 2. B. P. Barber, R. A. Hiller, R. Löfstedt, S. J. Putterman, K. R. Weninger, Phys. Rep. 281, 65 (1997).
@@ -128,3 +138,6 @@ The models, the numerical experiments and this text were produced by Claude (Ant
 16. K. Yasui, Phys. Rev. E 64, 016310 (2001).
 17. L. Yuan, Phys. Rev. E 72, 046309 (2005); arXiv:physics/0501041.
 18. R. A. Hiller, S. J. Putterman, K. R. Weninger, Phys. Rev. Lett. 80, 1090 (1998).
+19. B. Kappus, S. Khalid, S. Putterman, Phys. Rev. Lett. 111, 234301 (2013).
+20. D. J. Flannigan, S. D. Hopkins, C. G. Camara, S. J. Putterman, K. S. Suslick, Phys. Rev. Lett. 96, 204301 (2006).
+21. "First-principles investigation to ionization of argon under conditions close to typical sonoluminescence experiments", Sci. Rep. 6, 20623 (2016) (authors to be added).
