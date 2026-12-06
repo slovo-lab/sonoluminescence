@@ -144,3 +144,23 @@ Summary (N=400, alpha = 1):        2.5 C              20 C       33 C
    diffusivity x1                  ~6e4 (x2-3)        1.2e3      72
    diffusivity x2                  2.4e5 - 1.05e6     2.3e4      510
    experiment                      4.4e6              5.3e5      1.2e4
+
+Step 13 (v0.23): literature first, then three probes (probes.py; compressible runs with IP_FRAC).
+Benchmark (uniform-pressure model): Ar, R0 4.5 um, 1.2 bar, 26.5 kHz, 298 K: vapour at collapse 5.5 % (N = 40 and 80).
+   Published for the same case: 7.7 mol% (Yuan 2005, Hertz-Knudsen wall), 14 % (Storey & Szeri, as quoted by Yuan).
+Direction 1, afterbounces as a vapour gauge (20 C, uniform pressure): diffusivity x0.5 / 1 / 2 / 4 -> vapour at collapse
+   15.1 / 7.1 / 2.8 / 0.9 %; first rebound radius 10.12 / 9.97 / 9.90 / 9.88 um; its time 0.738 / 0.727 / 0.722 / 0.721 us.
+   A 16-fold change of vapour moves the rebound by 2.4 %: not usable as a gauge. Closed.
+Direction 3, extra fractional lowering of all ionisation potentials (Ar, H, O), nominal transport.
+   Uniform pressure:        2.5 C       20 C       33 C
+     0 %                    1.9e6       1.1e4      45
+     25 %                   4.6e6       1.3e5      1.8e3
+     50 %                   3.3e6       8.7e5      2.8e5     (optically thick, widths 200-800 ps)
+     75 %                   8.6e4       4.5e4      2.3e4     (opaque, colour temperature 3100 K)
+   Compressible, N=200, stretch 1.5, no viscosity, alpha=1, ionisation energy in the dynamics:
+     0 % (N=400)            ~6e4        1.2e3      72
+     25 %                   8.7e5       1.06e4     7.0e2
+     40 %                   1.85e6      8.7e4      1.22e4    FWHM UV/red: 298/306, 63/61, 34/34 ps
+     50 %                   -           2.7e5      3.8e4     FWHM 195/162, 69/58 ps; energy defect 1.7-3 %
+   experiment               4.4e6       5.3e5      1.2e4
+   model/experiment at 40 %: 0.42 / 0.16 / 1.0

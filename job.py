@@ -5,7 +5,8 @@
 Environment: STRETCH (wall clustering of the grid, default 1.0), PWX=1 (wall pressure extrapolated
 to the interface), CFL, CL, CQ, LEAD_NS (start before the profile collapse, default 30),
 FAST=0 (no kinetic wall-flux limit and viscosity cap, as before v0.22), ALPHA (accommodation
-coefficient), R0_UM / PA_ATM (override the case), D_SCALE (vapour diffusivity factor), NATIVE=0 (light on the 40-shell profile grid, as before v0.19).
+coefficient), IP_FRAC (extra fractional lowering of the ionisation potentials),
+R0_UM / PA_ATM (override the case), D_SCALE (vapour diffusivity factor), NATIVE=0 (light on the 40-shell profile grid, as before v0.19).
 
 Each call integrates for at most budget_s seconds, then saves a checkpoint jobs/<name>.pkl.
 When the collapse window has been passed, the light is computed on the solver's own grid
@@ -19,6 +20,12 @@ import lagrange as L
 import eos_table as ET
 from water_temperature_cases import W
 
+import vapor
+IP_FRAC = float(os.environ.get("IP_FRAC", "0"))       # extra fractional lowering of all ionisation potentials (step 13)
+if IP_FRAC:
+    for _s in list(vapor.E_I):
+        vapor.E_I[_s] *= 1 - IP_FRAC
+    ET.FILE = ET.FILE.replace(".npz", "_ip%g.npz" % IP_FRAC)
 name, T, N = sys.argv[1], sys.argv[2], int(sys.argv[3])
 flags = sys.argv[4] if len(sys.argv) > 4 else "1111"          # table econd visc wall_q
 budget = float(sys.argv[5]) if len(sys.argv) > 5 else 160.0
@@ -122,7 +129,7 @@ if native:
     Tn = col(Teq, np.full(len(fr), c["Tw"])); xn = col(x, [f["xw"] for f in fr]); nn = col(n, n[:, -1])
     yc = (0.5 * (s[1:]**3 + s[:-1]**3)) ** (1 / 3)
     r2 = dict(res); r2.update(N=N, y=np.append(yc, 1.0), yf=s[1:], vol_y=np.append(np.diff(s**3) / 3, 0.0))
-    nray = min(max(32, N), 200)
+    nray = min(max(32, N), int(env("NRAY", "200")))
 else:
     yp = res["y"]
     Tn = np.empty((len(fr), len(yp))); xn = np.empty_like(Tn); nn = np.empty_like(Tn)
@@ -152,7 +159,7 @@ im = H["R"].argmin()
 ia = int(np.searchsorted(H["t"], H["t"][im] - 1e-9))
 dE = (H["Eint"][im] + H["Ekin"][im]) - (H["Eint"][ia] + H["Ekin"][ia])
 dacc = {q: float(H["acc_" + q][im] - H["acc_" + q][ia]) for q in ("work", "heat", "enth")}
-result = dict(name=name, T=T, N=N, flags=flags, lead_ns=lead * 1e9, cfl=b.cfl, cl=b.cl, cq=b.cq, native=native,
+result = dict(name=name, T=T, N=N, flags=flags, ip_frac=IP_FRAC, lead_ns=lead * 1e9, cfl=b.cfl, cl=b.cl, cq=b.cq, native=native,
               stretch=env("STRETCH", "1.0"), pwx=b.pwx, fast=getattr(b, "fast", False), alpha=getattr(b, "alpha", 1.0), d_scale=b.d_scale, wall_dt_frac=getattr(b, "wall_dt_frac", 0.3), R0=c["R0"], Pa_atm=c["Pa_atm"],
               homobaric=dict(photons=float(a_p["photons"]), vap=float(a_p["vapour_frac"]), Tc=float(a_p["Tc"]),
                              Rmin=float(a_p["Rmin"]), ratio=float(a_p["Rmax"] / c["R0"])),
