@@ -85,7 +85,7 @@ while b.t < store_t[-1] and time.time() - t_start < budget:
         if b.t >= store_t[-1]:
             break
 
-if b.t < store_t[-1] or time.time() - t_start > 5:      # the light is computed in a call of its own
+if b.t < store_t[-1] or (time.time() - t_start > 5 and env("SPLIT", "1") == "1"):      # the light is computed in a call of its own
     with open(ck, "wb") as fh:
         pickle.dump(dict(b=b, hist=hist, frames=frames, k=k, store_t=store_t, tm_p=tm_p), fh)
     print(name, "checkpoint at t - tm = %.3g ns, R = %.3g um, %d frames, %.0f s" % ((b.t - tm_p) * 1e9, b.R * 1e6, len(frames), time.time() - t_start))
@@ -154,8 +154,14 @@ def fields(t):
 
 
 r2["fields"] = fields; r2["tm"] = float(0.5 * (tf[0] + tf[-1])); r2["Rmax"] = float(a_p["Rmax"])
-a = P.analyse(r2, npts=len(tf), half=(tf[-1] - tf[0]) / 2, nray=nray)
-a_att = P.analyse(r2, npts=len(tf), half=(tf[-1] - tf[0]) / 2, nray=nray, attachment=True) if env("ATTACH") == "1" else None
+la = dict(npts=len(tf), half=(tf[-1] - tf[0]) / 2, nray=nray, fast_T=True)
+a = P.analyse(r2, **la)
+a_att = P.analyse(r2, attachment=True, **la)
+vapor.KRAMERS_STAT = vapor.EN_SPECIES = False           # light as computed before v0.25, for comparison
+a_old = P.analyse(r2, **la)
+vapor.KRAMERS_STAT = True
+a_G = P.analyse(r2, **la)
+vapor.EN_SPECIES = True
 
 H = {kk: np.array([h[kk] for h in hist]) for kk in hist[0]}
 im = H["R"].argmin()
@@ -173,6 +179,8 @@ result = dict(name=name, T=T, N=N, flags=flags, ip_frac=IP_FRAC, ip_model=IP_MOD
                                 T_colour=float(a["T_colour"]), rezones=int(H["rezones"][-1])),
               energy=dict(dE=float(dE), defect_rel=float((dE - sum(dacc.values())) / abs(dE)), **dacc,
                           Ekin_start=float(H["Ekin"][ia]), Eint_start=float(H["Eint"][ia])))
+result["photons_before_v025"] = float(a_old["photons"]); result["photons_stat_factor_only"] = float(a_G["photons"])
+result["tau"] = float(a["tau"])
 if a_att is not None:
     result["attachment"] = dict(photons=float(a_att["photons"]), fwhm_uv_ps=float(a_att["fwhm_uv"] * 1e12),
                                 fwhm_red_ps=float(a_att["fwhm_red"] * 1e12), T_colour=float(a_att["T_colour"]))

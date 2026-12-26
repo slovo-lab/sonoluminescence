@@ -390,11 +390,6 @@ def noh(N=200, t_end=0.6, gamma=5 / 3, cq=1.5, cl=0.25, cfl=0.3):
         p = (gamma - 1) * e / V
         c = np.sqrt(gamma * p / rho)
         du = np.diff(u)
-        # wall cell: the gas at the interface moves with U plus the condensation (Stefan) velocity,
-        # not with the liquid; using U there puts the phase-change velocity jump into q and tau
-        nlast = (self.Nar[-1] + self.Nw[-1]) / V[-1]
-        u_gw = self.U + getattr(self, "G_wall", 0.0) / (FOUR_PI * self.R**2 * nlast)
-        du[-1] = u_gw - u[-2]
         q = np.where(du < 0, rho * (cq**2 * du**2 + cl * c * np.abs(du)), 0.0)
         Ptot = p + q
         dt = min(cfl * np.min(np.diff(r) / (c + np.abs(du) + 1e-30)), t_end - t)

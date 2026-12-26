@@ -91,6 +91,12 @@ def lowering(T, n, mode="none", dE0=0.0, start=None, iters=400):
     return dE, a
 
 
+# v0.25: the absorption is proportional to n_e*n_i.  Written through the neutral density it
+# must carry the same statistical factor 2g+/g0 as the Saha equation (12 for argon).  It was
+# missing before v0.25; set KRAMERS_STAT = False to reproduce the older numbers.
+KRAMERS_STAT = True
+
+
 def kappa(lam, T, n, dE=0.0):
     """Kramers-Unsoeld absorption coefficient (1/m), incl. stimulated emission."""
     nu = c0 / lam
@@ -98,6 +104,8 @@ def kappa(lam, T, n, dE=0.0):
     a = ionisation(T, n, dE)
     n0 = n * (1 - a)
     k = (16 * np.pi**2 / (3 * np.sqrt(3))) * e2**3 * kB * T * n0 / (h_pl**4 * c0 * nu**3)
+    if KRAMERS_STAT:
+        k = k * 2 * 6
     return k * np.exp(-(E_ION - dE) / (kB * T) + x) * (1 - np.exp(-x))
 
 

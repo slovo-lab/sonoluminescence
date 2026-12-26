@@ -1,6 +1,8 @@
 # sonoluminescence
 
-> **Status (6 December 2026): project closed.** The work ended with a quantified negative result: with published inputs, equilibrium thermal emission is two to three orders of magnitude too dim in warm water. Final state: branch `water-temperature`, draft `paper/preprint2.en.md`, record of every step and every withdrawn claim in issue #17. The code is left as is and is not maintained.
+> **Status (6 December 2026): project closed.** The work ended with a quantified negative result: with published inputs, equilibrium thermal emission is about two orders of magnitude too dim in warm water (corrected, see below). Final state: branch `water-temperature`, draft `paper/preprint2.en.md`, record of every step and every withdrawn claim in issue #17. The code is left as is and is not maintained.
+
+> **Correction, 26 December 2026 (v0.25). All photon numbers in this file are superseded.** The ionic continuum was missing the statistical factor 2g₊/g₀ (12 for argon), which the Saha equation in the same code did contain. All photon numbers below are superseded; bubble dynamics, temperatures and vapour content are not affected. For the compressible model the shortfalls of 70, 440 and 170 are withdrawn; the corrected nominal values are about 5–8, 115–220 and 80–86 at 2.5, 20 and 33 °C. Details and what has not been recomputed: `results_audit.txt`.
 
 An open, minimal numerical model of single-bubble sonoluminescence (SBSL), checked against published measurements. The aim is to find where the standard picture breaks, and to test corrections one at a time.
 
