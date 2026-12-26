@@ -27,6 +27,22 @@ THETA_R = (40.1, 20.9, 13.4)                   # rotational temperatures of H2O,
 D_ATOM = 9.51 * qe                  # H2O -> 2H + O at 0 K
 E_I = {"Ar": 15.76 * qe, "H": 13.598 * qe, "O": 13.618 * qe}
 G_I = {"Ar": 12.0, "H": 1.0, "O": 8.0 / 9.0}   # 2 g+/g0
+KRAMERS_STAT = True                 # factor 2g+/g0 in the ionic continuum (v0.25; False = before)
+EN_SPECIES = True                   # species-specific electron-neutral cross-sections (v0.25)
+
+
+def _sig(E_eV, Q):
+    le, lq = np.log(np.array(E_eV)), np.log(np.array(Q) * 1e-20)
+    return lambda E: np.exp(np.interp(np.log(np.clip(E / qe, E_eV[0], E_eV[-1])), le, lq))
+
+
+# Momentum-transfer cross-sections, 1e-20 m^2.  Ar: sbsl.sigma_tr.  H: elastic s-wave from the
+# variational phase shifts of Schwartz (k = 0.1 ... 0.8 a.u.).  O and H2O: rounded values.  All
+# APPROXIMATE and typed from memory; tens of per cent, to be replaced by LXCat sets.
+SIGMA_EN = {"Ar": sbsl.sigma_tr,
+            "H": _sig([0.01, 0.136, 0.544, 1.22, 2.18, 3.40, 4.90, 6.66, 8.70, 20, 50], [44, 37.8, 28.0, 20.1, 14.6, 10.9, 8.2, 6.3, 4.9, 1.6, 0.4]),
+            "O": _sig([0.1, 0.5, 1, 3, 10, 20, 50], [2.0, 3.0, 4.0, 6.0, 7.0, 5.0, 2.5]),
+            "H2O": _sig([0.1, 0.5, 1, 2, 5, 10, 20, 50], [200, 38, 20, 12.5, 9.8, 8.7, 4.9, 1.8])}
 PV_20C = 2337.0                     # saturated vapour pressure of water at 20 C, Pa
 
 
@@ -236,7 +252,7 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 121), chemistry=True, npts=2001
     dens = {"Ar": n_ar, "H": n_h, "O": n_o}
     L = lam[None, :]; nu = c0 / L; xx = h_pl * nu / (kB * Tf[:, None])
     pref = (16 * np.pi**2 / (3 * np.sqrt(3))) * e2**3 * kB * Tf[:, None] / (h_pl**4 * c0 * nu**3)
-    k_ion = sum(pref * (dens[s] - ions[s])[:, None] * np.exp(-(E_I[s] - dE)[:, None] / (kB * Tf[:, None]) + xx)
+    k_ion = sum((G_I[s] if KRAMERS_STAT else 1.0) * pref * (dens[s] - ions[s])[:, None] * np.exp(-(E_I[s] - dE)[:, None] / (kB * Tf[:, None]) + xx)
                 for s in dens) * (1 - np.exp(-xx))
     Tg = np.geomspace(max(Tf.min(), 300.0), Tf.max() * 1.001, 90)
     tab = np.log(np.array([kappa_en_per_pair(lam, T) for T in Tg]) + 1e-300)

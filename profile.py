@@ -270,7 +270,7 @@ def collapse_time(res):
 
 def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, chemistry=True,
             nray=32, emission=True, lowering=True, attachment=False, o_scale=1.0,
-            kinetics=False, rate_scale=1.0):
+            kinetics=False, rate_scale=1.0, fast_T=False):
     """kinetics (v0.13): the dissociated fraction relaxes towards equilibrium with the time
     scale of H2O + M -> H + OH + M (GRI-Mech 3.0 recombination rate and detailed balance,
     collision efficiencies Ar 0.38, H2O 3.65) instead of being in equilibrium at every instant.
@@ -325,12 +325,16 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
              + sum(ions[s] * (E_I[s] - dE) for s in ions) / nh)
         return E, xd, ne, dE, ions, dict(Ar=n_ar, H=n_h, O=n_o), n_m
 
-    lo = np.full_like(Th, 250.0); hi = Th + 1.0
-    for _ in range(40):
-        mid = 0.5 * (lo + hi)
-        over = state(mid)[0] > budget
-        hi = np.where(over, mid, hi); lo = np.where(over, lo, mid)
-    Tq = 0.5 * (lo + hi)
+    if fast_T and chemistry and lowering and not kinetics:   # same physics from the EOS table (v0.25)
+        import eos_table
+        Tq = np.minimum(eos_table.temperature(budget, nh, xh), Th + 1.0)
+    else:
+        lo = np.full_like(Th, 250.0); hi = Th + 1.0
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            over = state(mid)[0] > budget
+            hi = np.where(over, mid, hi); lo = np.where(over, lo, mid)
+        Tq = 0.5 * (lo + hi)
     _, xd, ne, dE, ions, dens, n_m = state(Tq)
     Tfin = T.copy(); Tfin[hot] = Tq
     out["Tc"] = Tfin[:, 0].max()
@@ -339,13 +343,23 @@ def analyse(res, lam=np.linspace(200e-9, 800e-9, 41), half=0.6e-9, npts=401, che
     kap = np.zeros(T.shape + (len(lam),))
     xx = h_pl * nu[None, :] / (kB * Tq[:, None])
     pref = (16 * np.pi**2 / (3 * np.sqrt(3))) * e2**3 * kB * Tq[:, None] / (h_pl**4 * c0 * nu[None, :] ** 3)
-    k_ion = sum(pref * (dens[s] - ions[s])[:, None] * np.exp(-(E_I[s] - dE)[:, None] / (kB * Tq[:, None]) + xx)
+    # Kramers absorption is proportional to n_e n_i; written with the neutral density it carries the
+    # Saha statistical factor 2 g+/g0 (12 for Ar, 1 for H, 8/9 for O).  Missing before v0.25.
+    gst = {s: vapor.G_I[s] if vapor.KRAMERS_STAT else 1.0 for s in dens}
+    k_ion = sum(gst[s] * pref * (dens[s] - ions[s])[:, None] * np.exp(-(E_I[s] - dE)[:, None] / (kB * Tq[:, None]) + xx)
                 for s in dens) * (1 - np.exp(-xx))
     Tg = np.geomspace(2900.0, Tq.max() * 1.001, 90)
-    tab = np.log(np.array([kappa_en_per_pair(lam, Tt) for Tt in Tg]) + 1e-300)
-    kp = np.exp(np.array([np.interp(np.log(Tq), np.log(Tg), tab[:, j]) for j in range(len(lam))]).T)
-    n_neut = sum(dens[s] - ions[s] for s in dens) + n_m
-    kap[hot] = k_ion + kp * (ne * n_neut)[:, None]
+
+    def pair(sig):
+        tab = np.log(np.array([kappa_en_per_pair(lam, Tt, sig) for Tt in Tg]) + 1e-300)
+        return np.exp(np.array([np.interp(np.log(Tq), np.log(Tg), tab[:, j]) for j in range(len(lam))]).T)
+    neutral = {s: dens[s] - ions[s] for s in dens}
+    neutral["H2O"] = n_m
+    if vapor.EN_SPECIES:                   # own cross-section for every neutral (v0.25, approximate)
+        k_en = sum(pair(vapor.SIGMA_EN[s]) * (ne * neutral[s])[:, None] for s in neutral)
+    else:                                  # argon cross-section for every neutral (v0.3-v0.24)
+        k_en = pair(vapor.SIGMA_EN["Ar"]) * (ne * sum(neutral.values()))[:, None]
+    kap[hot] = k_ion + k_en
     if attachment:
         kap[hot] += negative_ion_kappa(lam, Tq, ne, dens["H"] - ions["H"], dens["O"] - ions["O"], o_scale)
     B = np.zeros_like(kap)

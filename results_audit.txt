@@ -1,0 +1,44 @@
+AUDIT v0.25 (26 December 2026)
+==============================
+
+1. ERROR IN THE LIGHT, present in every version from v0.1 to v0.24.
+   The Kramers-Unsoeld continuum absorption is proportional to n_e*n_i. The code writes it through the neutral
+   density; the Saha equation then brings in the statistical factor 2g+/g0 (12 for Ar, 1 for H, 8/9 for O). The
+   Saha equation in the code had the factor, the absorption did not. Check against the n_e*n_i form: the old code
+   is low by exactly 12.0000 (Ar), 1.0000 (H), 0.8889 (O).
+   Hilgenfeldt, Grossmann & Lohse (Phys. Fluids 11, 1318, 1999) set 2u1/u0 = 1 in the Saha equation, as in a
+   hydrogen-like atom, and are therefore self-consistent. Our mistake was to combine their absorption formula
+   with the argon value in the Saha equation.
+   Fixed in sbsl.py, vapor.py, profile.py. KRAMERS_STAT = False restores the old light.
+2. Electron-neutral bremsstrahlung used the argon cross-section for H, O and H2O. Now one set per species
+   (vapor.SIGMA_EN); values are approximate, typed from memory, to be replaced by LXCat data.
+3. lagrange.noh() crashed (NameError) in the published version. Fixed: 51.55 / 58.83 / 63.11 for N = 100/200/400
+   (exact 64).
+4. The kinetic wall limit acted only in the last 30 ns, and in the plain Hertz-Knudsen form. With the limit acting
+   from 200 ns before collapse and the Schrage form (ALPHA = 2) the warm-water light falls by up to about 2 times.
+5. NOT REPRODUCIBLE: 2.5 C, N = 400, nominal settings. Earlier run ~6.0e4 photons (Rmin 0.797 um); rerun on another
+   machine 2.69e5 with the same old light (Rmin 0.721 um). Cause not isolated.
+
+PHOTONS PER FLASH                                   2.5 C     20 C      33 C
+experiment                                          4.4e6     5.3e5     1.2e4
+Uniform pressure
+  before v0.25                                      1.93e6    1.08e4    45
+  + statistical factor                              5.73e6    2.15e4    55
+  + own e-n cross-sections                          5.78e6    2.44e4    104
+  + attachment to H and O                           6.07e6    4.62e4    545
+Compressible, no viscosity, all corrections + attachment
+  N=400, diffusivity x1, alpha=1, last 30 ns        8.33e5    4.61e3    139       (same runs, old light: 2.69e5 / 1.33e3 / 26)
+  N=400, diffusivity x2, alpha=1, last 30 ns        3.60e6    1.09e5    2.05e3    (same runs, old light: 1.05e6 / 3.23e4 / 412)
+  N=200, diffusivity x1, Schrage, last 200 ns       5.66e5    2.41e3    151
+  N=200, diffusivity x2, Schrage, last 200 ns       2.63e6    8.02e4    2.07e3
+  At x1 the 20 and 33 C flashes last 0-12 ps: the shock-focus spike is still not converged there.
+Dry uniform argon (sbsl.py, R0 4.5 um): 1.30 atm 5.35e3 -> 6.39e4; 1.35 atm 6.93e4 -> 7.94e5; 1.40 atm 4.46e5 -> 4.46e6.
+Sulfuric acid, nominal cases: dim 4.7e4 -> 1.1e5, bright 1.59e7 -> 6.57e7; bright/dim ~340 -> ~600 (measured ~1e4).
+
+WHAT CHANGES
+  - The shortfalls 70 / 440 / 170 of preprint 2 are withdrawn. Nominal compressible model: about 5-8 / 115-220 / 80-86.
+  - "Orders of magnitude too dim" no longer holds in cold water; it holds at 20 and 33 C with nominal transport.
+  - With vapour diffusivity x2 the shortfalls are 1.2-1.7 / 5-7 / 6. The factor 2 is a knob, not a measured value.
+WHAT IS NOT AFFECTED: bubble dynamics, temperatures, vapour content (the light is computed afterwards).
+NOT RECOMPUTED: the linear and Monte Carlo budgets (preprint 1), the ablation study, the ionisation-lowering tests
+  (steps 13-14, preprint 2 section 4.5), tables in README and in the older results_*.txt files.
